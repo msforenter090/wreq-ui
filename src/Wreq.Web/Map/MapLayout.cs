@@ -7,18 +7,25 @@ public sealed record TypeBox(ItemType Type, int Count, int X, int Y);
 /// <param name="Path">The SVG path data.</param>
 public sealed record TypeArrow(LinkType Link, string Path, int LabelX, int LabelY);
 
+/// <param name="Suspects">How many suspect links its items have; 0 while it is open, because the items then show them.</param>
 public sealed record PathBox(string Path, int Count, int Suspects, bool Open, int Y);
 
 /// <param name="Children">How many items further down the chain link to it.</param>
-/// <param name="Suspect">One of its links up the chain is suspect.</param>
-/// <param name="SuspectBelow">It is closed, and links to it or below it are suspect.</param>
-public sealed record ItemBox(Item Item, int Children, bool Open, bool Suspect, bool SuspectBelow, int X, int Y);
+/// <param name="Under">The item it is indented under, because it derives from that one.</param>
+/// <param name="Suspect">One of its own links is suspect.</param>
+/// <param name="SuspectBelow">It is closed, and items further down the chain have suspect links.</param>
+public sealed record ItemBox(Item Item, Item? Under, int Children, bool Open, bool Suspect, bool SuspectBelow, int X, int Y, int Width);
+
+/// <summary>Stands above an item and names one it derives from, when the item is not indented under that one.</summary>
+public sealed record SourceLabel(Link Link, Item Source, int X, int Y, int Width);
 
 public sealed record LinkLine(string Path, bool Suspect, bool Highlighted);
 
 /// <summary>
 /// Places a project on the map: the workflow's item types on top, and below them the items in the column of their type,
-/// grouped by path. An opened item has the items that link to it on its right. Positions are in pixels.
+/// grouped by path. An opened item has the items that link to it on its right. Links between items in the same column
+/// (a requirement that derives from another) are not drawn, because the lines would cross each other: the item is
+/// indented under its source, or names it in a label. Positions are in pixels.
 /// </summary>
 public sealed class MapLayout
 {
@@ -28,6 +35,9 @@ public sealed class MapLayout
     public const int TypeHeight = 72;
     public const int PathHeight = 44;
     public const int ItemHeight = 56;
+    public const int LabelHeight = 24;
+    private const int Indent = 24;
+    private const int MaxIndents = 5;
     private const int Top = 24;
     private const int ChildGap = 6;
     private const int ItemGap = 14;
@@ -36,7 +46,7 @@ public sealed class MapLayout
     private readonly MapState _state;
     private readonly string? _search;
     private readonly Dictionary<Guid, bool> _visible = [];
-    private readonly Dictionary<Guid, (int X, int Middle)> _placed = [];
+    private readonly Dictionary<Guid, Place> _placed = [];
     private readonly Dictionary<string, int> _pathMiddles = new(StringComparer.Ordinal);
     private readonly List<ItemBox> _items = [];
 
@@ -66,6 +76,8 @@ public sealed class MapLayout
     public List<PathBox> Paths { get; } = [];
 
     public IReadOnlyList<ItemBox> Items => _items;
+
+    public List<SourceLabel> Labels { get; } = [];
 
     public List<LinkLine> Lines { get; } = [];
 
@@ -121,7 +133,7 @@ public sealed class MapLayout
             else
             {
                 var (y1, y2) = (from.Y + (TypeHeight / 2) + shift, to.Y + (TypeHeight / 2) + shift);
-                Arrows.Add(new TypeArrow(link, Line(from.X, y1, to.X, y2), from.X - 8, y1 - 8));
+                Arrows.Add(new TypeArrow(link, Line(new Place(from.X, from.X, y1), new Place(to.X, to.X, y2)), from.X - 8, y1 - 8));
             }
         }
 
@@ -136,7 +148,7 @@ public sealed class MapLayout
         foreach (var group in tops.GroupBy(i => i.Path).OrderBy(g => g.Key, StringComparer.Ordinal))
         {
             var open = _search is not null || _state.OpenPaths.Contains(group.Key);
-            Paths.Add(new PathBox(group.Key, group.Count(), open ? 0 : group.Sum(SuspectsBelow), open, y));
+            Paths.Add(new PathBox(group.Key, group.Count(), open ? 0 : group.SelectMany(SuspectLinks).Distinct().Count(), open, y));
             _pathMiddles[group.Key] = y + (PathHeight / 2);
             y += PathHeight + 10;
             if (!open)
@@ -144,67 +156,98 @@ public sealed class MapLayout
                 continue;
             }
 
-            foreach (var item in group.OrderBy(i => _data.Column(i.Type)))
-            {
-                y += PlaceItem(item, y) + ItemGap;
-            }
-
-            y += 8;
+            y += PlaceGroup([.. group.OrderBy(i => _data.Column(i.Type))], y, ItemGap) + ItemGap + 8;
         }
 
         return y;
     }
 
-    /// <returns>The height the item takes with everything opened below it.</returns>
-    private int PlaceItem(Item item, int y)
+    /// <summary>Places items below each other, each followed by the ones in the group that derive from it, indented.</summary>
+    /// <returns>The height they take.</returns>
+    private int PlaceGroup(List<Item> group, int y, int gap)
     {
-        var x = X(_data.Column(item.Type));
-        _placed[item.Id] = (x, y + (ItemHeight / 2));
+        var start = y;
+        var members = group.Select(i => i.Id).ToHashSet();
+        var sources = group.ToDictionary(i => i.Id, i => NestingLinks(i).Select(l => l.To.Id).FirstOrDefault(members.Contains));
+        var derived = group.ToLookup(i => sources[i.Id]);
+
+        // First the items without a source in the group. Any left after that derive from each other in a circle.
+        foreach (var item in group.Where(i => sources[i.Id] == Guid.Empty).Concat(group))
+        {
+            PlaceTree(item, null, 0);
+        }
+
+        return y - gap - start;
+
+        void PlaceTree(Item item, Item? under, int depth)
+        {
+            if (_placed.ContainsKey(item.Id))
+            {
+                return;
+            }
+
+            y += PlaceItem(item, under, depth, y) + gap;
+            foreach (var next in derived[item.Id])
+            {
+                PlaceTree(next, item, depth + 1);
+            }
+        }
+    }
+
+    /// <returns>The height the item takes, with its labels and everything opened on its right.</returns>
+    private int PlaceItem(Item item, Item? under, int depth, int y)
+    {
+        // Indented boxes are narrower, so the right sides stay in line and the links from the next column end at one place.
+        var column = X(_data.Column(item.Type));
+        var indent = Indent * Math.Min(depth, MaxIndents);
+        var (x, width) = (column + indent, BoxWidth - indent);
+
+        var top = y;
+        var nesting = under is null ? null : NestingLinks(item).First(l => l.To.Id == under.Id);
+        foreach (var link in _data.SidewaysFrom(item).Where(l => l != nesting))
+        {
+            Labels.Add(new SourceLabel(link, _data.Find(link.To.Id)!, x, y, width));
+            y += LabelHeight;
+        }
+
+        _placed[item.Id] = new Place(column, x, y + (ItemHeight / 2));
 
         var all = _data.Children(item).ToList();
         var shown = _search is null || ProjectData.Matches(item, _search) ? all : [.. all.Where(Visible)];
         var open = shown.Count > 0 && (_state.OpenItems.Contains(item.Id) || (_search is not null && shown.Exists(HasMatch)));
         _items.Add(new ItemBox(
-            item, all.Count, open,
-            _data.LinksFrom(item).Any(l => l.Suspect && _data.Column(l.To.Type) < _data.Column(item.Type)),
-            !open && SuspectsBelow(item) > 0, x, y));
-        if (!open)
-        {
-            return ItemHeight;
-        }
+            item, under, all.Count, open, _data.LinksFrom(item).Any(l => l.Suspect), !open && all.SelectMany(SuspectLinks).Any(), x, y, width));
 
-        var next = y;
-        foreach (var child in shown.Where(c => !_placed.ContainsKey(c.Id)))
-        {
-            next += PlaceItem(child, next) + ChildGap;
-        }
+        // A child of two items is on the map once, next to the first.
+        var children = open ? shown.Where(c => !_placed.ContainsKey(c.Id)).ToList() : [];
+        return y - top + Math.Max(ItemHeight, children.Count == 0 ? 0 : PlaceGroup(children, y, ChildGap));
+    }
 
-        return Math.Max(ItemHeight, next - ChildGap - y);
+    private IEnumerable<Link> NestingLinks(Item item)
+    {
+        var type = _data.NestingLink(item.Type);
+        return type is null ? [] : _data.LinksFrom(item).Where(l => l.Type == type.Name);
     }
 
     private void PlaceLines(Guid? selected)
     {
-        var drawn = new HashSet<(int, int, int, int)>();
-        foreach (var link in _data.Links.OrderByDescending(l => l.From.Id == selected || l.To.Id == selected))
+        var drawn = new HashSet<(Place, Place)>();
+        foreach (var link in _data.Links.Where(l => !_data.IsSideways(l)).OrderByDescending(l => l.From.Id == selected || l.To.Id == selected))
         {
             var highlighted = link.From.Id == selected || link.To.Id == selected;
-            var from = End(link.From.Id);
-            var to = End(link.To.Id);
-            // Two ends in the same closed path need no line, and several links between two closed paths need only one.
-            if (from is not var (x1, y1) || to is not var (x2, y2) || (x1, y1) == (x2, y2) || !drawn.Add((x1, y1, x2, y2)))
-            {
-                continue;
-            }
 
-            // Links between a closed item and one not on the map are counted on the closed item instead.
-            Lines.Add(new LinkLine(Line(x1, y1, x2, y2), link.Suspect, highlighted));
+            // An end that is not on the map has no line: a closed item says how many items link to it instead.
+            if (End(link.From.Id) is { } from && End(link.To.Id) is { } to && from != to && drawn.Add((from, to)))
+            {
+                Lines.Add(new LinkLine(Line(from, to), link.Suspect, highlighted));
+            }
         }
 
         Lines.Reverse(); // highlighted ones last, so they are drawn on top
     }
 
     // A start-of-chain item in a closed path is represented by that path.
-    private (int X, int Middle)? End(Guid id)
+    private Place? End(Guid id)
     {
         if (_placed.TryGetValue(id, out var place))
         {
@@ -212,25 +255,29 @@ public sealed class MapLayout
         }
 
         var item = _data.Find(id)!;
-        return !_data.Parents(item).Any() && _pathMiddles.TryGetValue(item.Path, out var middle) ? (Left, middle) : null;
+        return !_data.Parents(item).Any() && _pathMiddles.TryGetValue(item.Path, out var middle) ? new Place(Left, Left, middle) : null;
     }
 
-    // From the left side of the source to the right side of the target, or around the left when both are in one column.
-    private static string Line(int x1, int y1, int x2, int y2)
+    // From the left side of one box to the right side of a box in an earlier column, the other way around for a later column,
+    // and around the left side for two boxes in the same column.
+    private static string Line(Place from, Place to)
     {
-        if (x1 == x2)
+        var (y1, y2) = (from.Middle, to.Middle);
+        if (from.Column == to.Column)
         {
-            var bend = x1 - Math.Min(92, 26 + (Math.Abs(y1 - y2) / 10));
-            return $"M{x1} {y1}C{bend} {y1} {bend} {y2} {x2 - 4} {y2}";
+            var bend = Math.Min(from.Left, to.Left) - Math.Min(80, 30 + (Math.Abs(y1 - y2) / 10));
+            return $"M{from.Left} {y1}C{bend} {y1} {bend} {y2} {to.Left - 4} {y2}";
         }
 
-        var (start, end) = x1 > x2 ? (x1, x2 + BoxWidth + 4) : (x1 + BoxWidth, x2 - 4);
-        var pull = x1 > x2 ? 60 : -60;
+        var (start, end, pull) = from.Column > to.Column
+            ? (from.Left, to.Column + BoxWidth + 4, 60)
+            : (from.Column + BoxWidth, to.Left - 4, -60);
         return $"M{start} {y1}C{start - pull} {y1} {end + pull} {y2} {end} {y2}";
     }
 
-    private int SuspectsBelow(Item item) => _data.Children(item).Sum(SuspectsBelow) +
-        _data.LinksTo(item).Count(l => l.Suspect && _data.Column(l.From.Type) > _data.Column(item.Type));
+    // The suspect links of an item and of everything further down the chain from it.
+    private IEnumerable<Link> SuspectLinks(Item item) =>
+        _data.LinksFrom(item).Where(l => l.Suspect).Concat(_data.Children(item).SelectMany(SuspectLinks));
 
     private bool HasMatch(Item item) => ProjectData.Matches(item, _search) || _data.Children(item).Any(HasMatch);
 
@@ -244,4 +291,8 @@ public sealed class MapLayout
 
         return visible;
     }
+
+    /// <param name="Column">The left side of its column.</param>
+    /// <param name="Left">Its own left side, further right when it is indented.</param>
+    private sealed record Place(int Column, int Left, int Middle);
 }

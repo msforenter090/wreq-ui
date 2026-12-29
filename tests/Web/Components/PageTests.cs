@@ -127,6 +127,39 @@ public class PageTests : BunitContext
         Assert.Equal("By path", page.Find(".sheet .item.selected .title").TextContent);
     }
 
+    [Fact]
+    public void A_source_in_another_path_can_be_followed_from_the_map()
+    {
+        _api.GetLinksAsync("WREQ", Arg.Any<CancellationToken>()).Returns(
+            [Link("verifies", _criterion, _requirement), Link("derivesFrom", _uncovered, _requirement, suspect: true)]);
+        var page = Open($"/projects/WREQ?item={_uncovered.Id}");
+        Assert.Equal("Derived from", page.Find(".panel .links h3").TextContent);
+        Assert.Equal("suspect", page.Find(".sheet .item.selected .tag").TextContent);
+
+        var source = page.Find(".sheet .source");
+        Assert.Equal("derives from: Search items", source.TextContent.Trim());
+        source.Click();
+
+        Assert.Equal("Search items", page.Find(".sheet .item.selected .title").TextContent);
+        Assert.Equal(["Verifies this", "Derived requirements"], page.FindAll(".panel .links h3").Select(e => e.TextContent));
+        JSInterop.VerifyFocusAsyncInvoke(calledTimes: 2); // the map moves to each selected item
+    }
+
+    [Fact]
+    public void The_map_explains_indented_items()
+    {
+        var derived = Item("requirement", "Search by path", "~/done/items");
+        _api.GetItemsAsync("WREQ", Arg.Any<CancellationToken>()).Returns([_requirement, derived]);
+        _api.GetLinksAsync("WREQ", Arg.Any<CancellationToken>()).Returns([Link("derivesFrom", derived, _requirement)]);
+        var page = Open("/projects/WREQ");
+        Assert.DoesNotContain("indented", page.Find(".map .tools").TextContent, StringComparison.Ordinal);
+
+        page.Find(".path").Click();
+
+        Assert.Contains("An indented item derives from the one above it.", page.Find(".map .tools").TextContent, StringComparison.Ordinal);
+        Assert.Equal("Search by path (derives from: Search items)", page.FindAll(".sheet .item .title")[1].GetAttribute("title"));
+    }
+
     // Through the router, so that navigation inside the page behaves as in the browser.
     private IRenderedComponent<Routes> Open(string address)
     {

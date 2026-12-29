@@ -35,13 +35,13 @@ public class MapLayoutTests
     }
 
     [Fact]
-    public void Closed_paths_show_counts_and_one_line_between_them()
+    public void Closed_paths_show_counts_and_no_lines()
     {
         var map = MapLayout.Create(_data, _state);
 
         Assert.Equal([("~/items", 2, 1), ("~/planned", 1, 0)], map.Paths.Select(p => (p.Path, p.Count, p.Suspects)));
         Assert.Empty(map.Items);
-        Assert.Single(map.Lines);
+        Assert.Empty(map.Lines);
     }
 
     [Fact]
@@ -67,7 +67,7 @@ public class MapLayoutTests
         Assert.Equal((parent.X + MapLayout.ColumnStep, parent.Y), (first.X, first.Y));
         Assert.True(first.Suspect);
         Assert.Equal([_byText.Id], map.Items.Where(b => b.Item.Type == "acceptanceCriterion" && !b.Suspect).Select(b => b.Item.Id));
-        Assert.Equal(3, map.Lines.Count); // two criteria, and the closed path derived from the requirement
+        Assert.Equal(2, map.Lines.Count); // the two criteria
         Assert.Single(map.Lines, l => l.Suspect);
         Assert.True(map.Lines[^1].Highlighted);
     }
@@ -80,7 +80,7 @@ public class MapLayoutTests
         var map = MapLayout.Create(_data, _state);
 
         Assert.Equal(_data.Items.Count, map.Items.Count);
-        foreach (var column in map.Items.GroupBy(b => b.X))
+        foreach (var column in map.Items.GroupBy(b => b.Item.Type))
         {
             var tops = column.Select(b => b.Y).Order().ToList();
             Assert.All(tops.Zip(tops.Skip(1)), pair => Assert.True(pair.Second - pair.First >= MapLayout.ItemHeight));
@@ -100,6 +100,92 @@ public class MapLayoutTests
 
         Assert.Single(map.Items, b => b.Item == _byPath);
         Assert.Equal(2, map.Lines.Count);
+    }
+
+    [Fact]
+    public void Derived_items_are_indented_under_their_source_in_the_same_path()
+    {
+        var (deeper, other) = (Item("requirement", "Deeper", "~/items"), Item("requirement", "Other", "~/items"));
+        var data = Data([deeper, _create, other, _search, _byPath],
+            Link("derivesFrom", deeper, _create), Link("derivesFrom", _create, _search), Link("verifies", _byPath, _search));
+        _state.OpenUpTo(data, "acceptanceCriterion");
+
+        var map = MapLayout.Create(data, _state);
+
+        var requirements = map.Items.Where(b => b.Item.Type == "requirement").ToList();
+        Assert.Equal([(other, null), (_search, null), (_create, _search), (deeper, _create)], requirements.Select(b => (b.Item, b.Under)));
+        Assert.Equal([110, 110, 134, 158], requirements.Select(b => b.X));
+        Assert.Single(requirements.Select(b => b.X + b.Width).Distinct()); // right sides in line
+        Assert.Empty(map.Labels);
+        Assert.Single(map.Lines); // only the criterion
+    }
+
+    [Fact]
+    public void A_source_in_another_path_is_named_above_the_item()
+    {
+        _state.Toggle("~/planned");
+
+        var map = MapLayout.Create(_data, _state);
+
+        var box = Assert.Single(map.Items);
+        var label = Assert.Single(map.Labels);
+        Assert.Equal((_export, null, _search), (box.Item, box.Under, label.Source));
+        Assert.Equal((box.X, box.Y - MapLayout.LabelHeight), (label.X, label.Y));
+        Assert.Empty(map.Lines);
+    }
+
+    [Fact]
+    public void With_two_sources_the_item_is_indented_under_one_and_names_the_other()
+    {
+        var (first, second, derived) = (Item("requirement", "1"), Item("requirement", "2"), Item("requirement", "3"));
+        var data = Data([first, second, derived], Link("derivesFrom", derived, first), Link("derivesFrom", derived, second));
+        _state.Toggle("~/a");
+
+        var map = MapLayout.Create(data, _state);
+
+        Assert.Equal([first, derived, second], map.Items.Select(b => b.Item));
+        Assert.Equal(first, map.Items[1].Under);
+        Assert.Equal(second, Assert.Single(map.Labels).Source);
+    }
+
+    [Fact]
+    public void Links_within_a_column_have_no_lines_even_for_the_selected_item()
+    {
+        var (first, second, third) = (Item("requirement", "1"), Item("requirement", "2"), Item("requirement", "3", "~/b"));
+        var data = Data([first, second, third, _byPath],
+            Link("derivesFrom", second, first), Link("derivesFrom", third, second, suspect: true), Link("verifies", _byPath, second));
+        _state.OpenUpTo(data, "acceptanceCriterion");
+
+        var map = MapLayout.Create(data, _state, selected: second.Id);
+
+        Assert.True(Assert.Single(map.Lines).Highlighted); // only the criterion's
+        Assert.Single(map.Arrows, a => a.Link.Name == "derivesFrom"); // the item types on top keep their arrow
+    }
+
+    [Fact]
+    public void A_suspect_source_marks_the_item_and_counts_on_its_closed_path()
+    {
+        var (source, derived) = (Item("requirement", "1"), Item("requirement", "2", "~/b"));
+        var data = Data([source, derived], Link("derivesFrom", derived, source, suspect: true));
+
+        Assert.Equal([0, 1], MapLayout.Create(data, _state).Paths.Select(p => p.Suspects));
+
+        _state.OpenUpTo(data, "requirement");
+        Assert.Equal([false, true], MapLayout.Create(data, _state).Items.Select(b => b.Suspect));
+    }
+
+    [Fact]
+    public void Items_that_derive_from_each_other_in_a_circle_are_all_placed_once()
+    {
+        var (first, second, self) = (Item("requirement", "1"), Item("requirement", "2"), Item("requirement", "3"));
+        var data = Data([first, second, self],
+            Link("derivesFrom", first, second), Link("derivesFrom", second, first), Link("derivesFrom", self, self));
+        _state.Toggle("~/a");
+
+        var map = MapLayout.Create(data, _state);
+
+        Assert.Equal([first, second, self], map.Items.Select(b => b.Item));
+        Assert.Equal([second, self], map.Labels.Select(l => l.Source));
     }
 
     [Fact]

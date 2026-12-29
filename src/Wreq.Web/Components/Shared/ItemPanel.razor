@@ -57,7 +57,7 @@
         (Data.TypeOf(Item!)?.Fields ?? []).Where(f => f.Name != "title").Select(f => (f, Item!.Text(f.Name)!)).Where(f => f.Item2 is not null);
 
     private IEnumerable<IGrouping<string, (Link Link, Item Other)>> Links() =>
-        Data.LinksTo(Item!).Select(l => ($"{ProjectData.Words(l.Type)} this", l, Data.Find(l.From.Id)!))
-            .Concat(Data.LinksFrom(Item!).Select(l => (ProjectData.Words(l.Type), l, Data.Find(l.To.Id)!)))
+        Data.LinksTo(Item!).Select(l => (LinkWords.Incoming(l), l, Data.Find(l.From.Id)!))
+            .Concat(Data.LinksFrom(Item!).Select(l => (LinkWords.Outgoing(l), l, Data.Find(l.To.Id)!)))
             .GroupBy(l => l.Item1, l => (l.Item2, l.Item3));
 }

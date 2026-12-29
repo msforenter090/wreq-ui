@@ -1,7 +1,7 @@
-@{ var map = MapLayout.Create(Data, State, Selected, Search); }
+@{ var map = _map = MapLayout.Create(Data, State, Selected, Search); }
 <main class="map">
     <div class="tools">
-        <p>Click a path to open it, an item to see what links to it, or an item type to see all its items.</p>
+        <p>Click a path to open it, an item to see what links to it, or an item type to see all its items.@Indented(map)</p>
         <button type="button" class="link" @onclick="State.Clear">Collapse all</button>
         <button type="button" class="button square" aria-label="Zoom out" disabled="@(_zoom <= 40)" @onclick="() => _zoom -= 20">−</button>
         <span class="zoom">@_zoom%</span>
@@ -55,15 +55,22 @@
                     </button>
                     @if (path.Suspects > 0)
                     {
-                        <span class="note bad" style="@Beside(MapLayout.Left, path.Y, MapLayout.PathHeight)">@path.Suspects suspect</span>
+                        <span class="note bad" style="@Beside(MapLayout.Left + MapLayout.BoxWidth, path.Y, MapLayout.PathHeight)">@path.Suspects suspect</span>
                     }
+                }
+                @foreach (var label in map.Labels)
+                {
+                    <button type="button" @key="label.Link.Id" class="source @(label.Link.Suspect ? "bad" : "")" title="@label.Source.Title"
+                            style="@At(label.X, label.Y, label.Width, MapLayout.LabelHeight)" @onclick="() => OnSelect.InvokeAsync(label.Source.Id)">
+                        <span>@Verb(label.Link.Type): @label.Source.Title</span>
+                    </button>
                 }
                 @foreach (var box in map.Items)
                 {
-                    <button type="button" @key="box.Item.Id" class="item @Tone(box.Item.Type) @(box.Suspect ? "suspect" : "") @(box.Item.Id == Selected ? "selected" : "")"
+                    <button type="button" @key="box.Item.Id" @ref="_boxes[box.Item.Id]" class="item @Tone(box.Item.Type) @(box.Suspect ? "suspect" : "") @(box.Item.Id == Selected ? "selected" : "")"
                             aria-expanded="@(box.Children == 0 ? null : box.Open ? "true" : "false")" aria-pressed="@(box.Item.Id == Selected ? "true" : "false")"
-                            style="@At(box.X, box.Y, MapLayout.BoxWidth, MapLayout.ItemHeight)" @onclick="() => ClickAsync(box)">
-                        <span class="title" title="@box.Item.Title">@box.Item.Title</span>
+                            style="@At(box.X, box.Y, box.Width, MapLayout.ItemHeight)" @onclick="() => ClickAsync(box)">
+                        <span class="title" title="@Tooltip(box)">@box.Item.Title</span>
                         @if (box.Suspect)
                         {
                             <span class="tag">suspect</span>
@@ -71,7 +78,7 @@
                     </button>
                     @if (!box.Open && Note(box) is { } note)
                     {
-                        <span class="note @(note.Bad ? "bad" : "")" style="@Beside(box.X, box.Y, MapLayout.ItemHeight)">@note.Text</span>
+                        <span class="note @(note.Bad ? "bad" : "")" style="@Beside(box.X + box.Width, box.Y, MapLayout.ItemHeight)">@note.Text</span>
                     }
                 }
                 @if (map.Paths.Count == 0)
@@ -84,7 +91,10 @@
 </main>
 
 @code {
+    private readonly Dictionary<Guid, ElementReference> _boxes = [];
+    private MapLayout _map = null!;
     private int _zoom = 100;
+    private Guid? _shown;
 
     [Parameter, EditorRequired] public ProjectData Data { get; set; } = null!;
 
@@ -95,6 +105,21 @@
     [Parameter] public Guid? Selected { get; set; }
 
     [Parameter] public EventCallback<Guid> OnSelect { get; set; }
+
+    // Moves to an item when it becomes the selected one, so that following a link also shows where it is on the map.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Selected == _shown)
+        {
+            return;
+        }
+
+        _shown = Selected;
+        if (_map.Items.Any(b => b.Item.Id == Selected))
+        {
+            await _boxes[Selected!.Value].FocusAsync();
+        }
+    }
 
     // The first click selects an item, and the page opens it; clicking the selected item again closes or reopens it.
     private async Task ClickAsync(ItemBox box)
@@ -119,11 +144,24 @@
         return missing.Count == 0 ? null : ($"No {string.Join(" or ", missing.Select(ProjectData.Words)).ToLowerInvariant()}", true);
     }
 
+    // Says what the indenting means, in the words of the workflow: "An indented item derives from the one above it."
+    private string? Indented(MapLayout map)
+    {
+        var verbs = map.Items.Where(b => b.Under is not null).Select(b => NestingVerb(b.Item)).Distinct().ToList();
+        return verbs.Count == 0 ? null : $" An indented item {string.Join(" or ", verbs)} the one above it.";
+    }
+
+    private string Tooltip(ItemBox box) => box.Under is null ? box.Item.Title : $"{box.Item.Title} ({NestingVerb(box.Item)}: {box.Under.Title})";
+
+    private string NestingVerb(Item item) => Verb(Data.NestingLink(item.Type)!.Name);
+
+    private static string Verb(string linkType) => ProjectData.Words(linkType).ToLowerInvariant();
+
     private string Tone(string type) => Data.Column(type) == 0 ? "first" : "later";
 
     private static string At(int x, int y, int width, int height) => $"left: {x}px; top: {y}px; {Size(width, height)}";
 
     private static string Size(int width, int height) => $"width: {width}px; height: {height}px";
 
-    private static string Beside(int x, int y, int height) => $"left: {x + MapLayout.BoxWidth + 12}px; top: {y}px; line-height: {height}px";
+    private static string Beside(int right, int y, int height) => $"left: {right + 12}px; top: {y}px; line-height: {height}px";
 }

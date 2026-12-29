@@ -66,6 +66,22 @@ public sealed class ProjectData
     public IEnumerable<Item> Parents(Item item) =>
         LinksFrom(item).Select(l => _items[l.To.Id]).Where(i => Column(i.Type) < Column(item.Type)).Distinct();
 
+    /// <summary>The links to items in the same column, e.g. to the requirement this one derives from.</summary>
+    public IEnumerable<Link> SidewaysFrom(Item item) => LinksFrom(item).Where(IsSideways);
+
+    /// <summary>True when both ends are in the same column, which is so for every link within one item type.</summary>
+    public bool IsSideways(Link link)
+    {
+        ArgumentNullException.ThrowIfNull(link);
+        return Column(link.From.Type) == Column(link.To.Type);
+    }
+
+    /// <summary>
+    /// The link type that orders the items of a type into a tree, e.g. <c>derivesFrom</c> for requirements: the first one the
+    /// workflow declares from the type to itself. Null when there is none.
+    /// </summary>
+    public LinkType? NestingLink(string type) => Workflow.Definition.LinkTypes.FirstOrDefault(l => l.From == type && l.To == type);
+
     /// <summary>
     /// The item types that should link to this item when none does, e.g. a requirement without an acceptance criterion.
     /// Only for the start of the chain; empty when something links to the item.

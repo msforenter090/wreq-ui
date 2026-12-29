@@ -5,7 +5,8 @@ Read-only so far.
 
 - **Projects:** the list of projects; a project opens on its map
 - **Map:** the workflow's item types and links on top, and below them the items grouped by path. Open a path, a requirement
-  and its acceptance criteria to follow the links. Suspect links are red
+  and its acceptance criteria to follow the links. A requirement that derives from another is indented under it; when the
+  other one is in a different path, a label above the requirement names it and takes you there. Suspect links are red
 - **Items:** a path tree, search, a type filter, and a filter for items nothing links to yet
 - **Details:** the fields and links of the selected item
 - The address holds the view, the selected item and the filters, so bookmarks and the back button work
