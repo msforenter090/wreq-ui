@@ -44,6 +44,16 @@ public sealed record Item(
     public string? Text(string field) => Fields.TryGetValue(field, out var value) ? value.ToString() : null;
 }
 
+/// <summary>One of an item's versions, without its fields.</summary>
+/// <param name="Status">The status it has now, or had when the next version was made.</param>
+public sealed record VersionSummary(int Version, string Status, DateTime CreatedAtUtc, string CreatedBy);
+
+/// <param name="Fields">Strings and whole numbers; fields without a value are missing.</param>
+public sealed record ItemVersion(int Version, string Status, IReadOnlyDictionary<string, JsonElement> Fields)
+{
+    public string? Text(string field) => Fields.TryGetValue(field, out var value) ? value.ToString() : null;
+}
+
 public sealed record LinkEnd(Guid Id, string Type, int Version);
 
 /// <param name="ReviewedVersion">The version of the target the link was last checked against.</param>
@@ -64,3 +74,6 @@ public sealed record ItemChange(int Revision, string Path, IReadOnlyDictionary<s
 public sealed record StatusChange(int Revision, string Status);
 
 public sealed record NewLink(string Type, Guid From, Guid To);
+
+/// <param name="Version">The version of the link's target the user has seen.</param>
+public sealed record LinkReview(int Version);

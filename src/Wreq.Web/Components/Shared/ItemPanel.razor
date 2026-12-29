@@ -10,7 +10,13 @@
     {
         <p class="kind"><strong class="badge @(Data.Column(Item.Type) == 0 ? "first" : "later")">@ProjectData.Words(Item.Type)</strong> <span>@Item.Path</span></p>
         <h2>@Item.Title</h2>
-        <p class="facts">Version @Item.Version, updated @Item.UpdatedAtUtc.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) UTC</p>
+        <p class="facts">
+            <span>Version @Item.Version, updated @Item.UpdatedAtUtc.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) UTC</span>
+            @if (HistoryLink is not null)
+            {
+                <a class="history" href="@HistoryLink">History</a>
+            }
+        </p>
         <div class="controls">
             <label>Status
                 <select id="status" @bind:get="Item.Status" @bind:set="SetStatusAsync" disabled="@_busy">
@@ -58,6 +64,10 @@
                                 <span class="bad" title="The target changed after this link was last reviewed">suspect: reviewed at version @link.ReviewedVersion, now @link.To.Version</span>
                             }
                         </button>
+                        @if (link.Suspect && ReviewLink is not null)
+                        {
+                            <a class="button review" aria-label="@($"Review the link with {other.Title}")" href="@ReviewLink(link.To.Id)">Review</a>
+                        }
                         @if (_removing != link.Id)
                         {
                             <button type="button" class="square remove" title="Remove this link" aria-label="@($"Remove the link with {other.Title}")" @onclick="() => _removing = link.Id" disabled="@_busy">×</button>
@@ -113,6 +123,12 @@
 
     /// <summary>The address where the texts of the item can be read in full width.</summary>
     [Parameter] public string? ReadLink { get; set; }
+
+    /// <summary>The address of the versions of the item; null while they are shown.</summary>
+    [Parameter] public string? HistoryLink { get; set; }
+
+    /// <summary>The address where the suspect links to an item are reviewed; null while that is shown.</summary>
+    [Parameter] public Func<Guid, string>? ReviewLink { get; set; }
 
     /// <summary>True while the texts are shown in full width: then they are left out here.</summary>
     [Parameter] public bool Reading { get; set; }

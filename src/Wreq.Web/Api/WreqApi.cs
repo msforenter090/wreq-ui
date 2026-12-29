@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text.Json;
 
@@ -25,7 +26,18 @@ public interface IWreqApi
     /// <inheritdoc cref="UpdateItemAsync"/>
     Task<Item> SetStatusAsync(string projectKey, Guid id, StatusChange change, CancellationToken ct = default);
 
+    /// <summary>The versions of an item, oldest first.</summary>
+    Task<IReadOnlyList<VersionSummary>> GetVersionsAsync(string projectKey, Guid id, CancellationToken ct = default);
+
+    Task<ItemVersion> GetVersionAsync(string projectKey, Guid id, int version, CancellationToken ct = default);
+
     Task<Link> CreateLinkAsync(string projectKey, NewLink link, CancellationToken ct = default);
+
+    /// <summary>
+    /// Confirms that a link still fits. Fails with <see cref="HttpStatusCode.Conflict"/> when the target is no longer at the
+    /// version that was seen, or is in its initial status.
+    /// </summary>
+    Task<Link> ReviewLinkAsync(string projectKey, Guid id, LinkReview review, CancellationToken ct = default);
 
     /// <summary>Fails with the code <c>link.required</c> when the item needs a link of this type and has no other.</summary>
     Task RemoveLinkAsync(string projectKey, Guid id, CancellationToken ct = default);
@@ -69,6 +81,15 @@ public sealed class WreqApi(HttpClient http) : IWreqApi
 
     public Task<Item> SetStatusAsync(string projectKey, Guid id, StatusChange change, CancellationToken ct = default) =>
         SendAsync<Item>(HttpMethod.Put, $"{ItemPath(projectKey, id)}/status", change, ct);
+
+    public async Task<IReadOnlyList<VersionSummary>> GetVersionsAsync(string projectKey, Guid id, CancellationToken ct = default) =>
+        await GetAsync<List<VersionSummary>>($"{ItemPath(projectKey, id)}/versions", ct);
+
+    public Task<ItemVersion> GetVersionAsync(string projectKey, Guid id, int version, CancellationToken ct = default) =>
+        GetAsync<ItemVersion>(string.Create(CultureInfo.InvariantCulture, $"{ItemPath(projectKey, id)}/versions/{version}"), ct);
+
+    public Task<Link> ReviewLinkAsync(string projectKey, Guid id, LinkReview review, CancellationToken ct = default) =>
+        SendAsync<Link>(HttpMethod.Put, $"projects/{Uri.EscapeDataString(projectKey)}/links/{id}/review", review, ct);
 
     public Task<Link> CreateLinkAsync(string projectKey, NewLink link, CancellationToken ct = default) =>
         SendAsync<Link>(HttpMethod.Post, $"projects/{Uri.EscapeDataString(projectKey)}/links", link, ct);

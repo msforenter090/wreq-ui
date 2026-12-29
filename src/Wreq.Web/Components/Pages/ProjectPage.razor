@@ -10,6 +10,7 @@
         <a href="@ViewLink(null)" aria-current="@(View is null ? "page" : null)">Map</a>
         <a href="@ViewLink("items")" aria-current="@(View == "items" ? "page" : null)">Items</a>
         <a href="@ViewLink("3d")" aria-current="@(View == "3d" ? "page" : null)">3D</a>
+        <a href="@ViewLink("review")" aria-current="@(View == "review" ? "page" : null)">Review@(_data?.Links.Count(l => l.Suspect) is > 0 and var suspects ? $" ({suspects})" : "")</a>
     </nav>
     <input id="search" type="search" aria-label="Search titles and text" placeholder="Search titles and text"
            @bind="_search" @bind:event="oninput" @onchange="KeepSearch">
@@ -37,6 +38,14 @@ else
         {
             <ItemReader Data="_data" Item="Selected" CloseLink="@ViewLink(_viewBefore)" />
         }
+        else if (View == "history")
+        {
+            <ItemHistory @key="@((View, ItemId))" Data="_data" Item="Selected" From="@From" To="@To" OnShow="ShowVersions" CloseLink="@ViewLink(_viewBefore)" />
+        }
+        else if (View == "review")
+        {
+            <ItemReview Data="_data" Selected="Selected" OnSelect="Select" OnEdit="EditOther" CanEdit="@(_draft is null)" OnChanged="LoadAsync" />
+        }
         else if (View == "items")
         {
             <ItemList Data="_data" Search="@_search" Selected="Selected?.Id" Path="@Path" PathChanged="p => Go(nameof(Path), p)"
@@ -57,6 +66,7 @@ else
         else
         {
             <ItemPanel @key="Selected?.Id" Data="_data" Item="Selected" Reading="@(View == "read")" ReadLink="@ViewLink("read")"
+                       HistoryLink="@(View == "history" ? null : ViewLink("history"))" ReviewLink="@(View == "review" ? null : id => ViewLink("review", id))"
                        OnSelect="Select" OnEdit="StartEdit" OnAdd="StartLinked" OnChanged="LoadAsync" />
         }
     </div>
@@ -78,7 +88,10 @@ else
     private (string Key, Guid? Item) _draftPlace;
     private bool _wide;
 
-    // The view that is shown, and the one to go back to after reading.
+    // The item to edit as soon as it is the selected one.
+    private Guid? _editNext;
+
+    // The view that is shown, and the one to go back to after reading or looking at the versions of an item.
     private string? _view;
     private string? _viewBefore;
 
@@ -96,6 +109,11 @@ else
 
     [SupplyParameterFromQuery(Name = "q")] private string? Query { get; set; }
 
+    // The versions the history compares.
+    [SupplyParameterFromQuery(Name = "from")] private int? From { get; set; }
+
+    [SupplyParameterFromQuery(Name = "to")] private int? To { get; set; }
+
     private Item? Selected => _data?.Find(ItemId);
 
     protected override async Task OnParametersSetAsync()
@@ -107,7 +125,7 @@ else
 
         if (_view != View)
         {
-            _viewBefore = _view == "read" ? _viewBefore : _view;
+            _viewBefore = _view is "read" or "history" ? _viewBefore : _view;
             _view = View;
             _wide = false; // the user wants to see the other view, not only the form
         }
@@ -123,6 +141,15 @@ else
         if (_draftPlace != (Key, ItemId))
         {
             _draft = null; // the form has asked first if there was something to lose
+        }
+
+        if (_editNext is { } next)
+        {
+            _editNext = null;
+            if (next == Selected?.Id)
+            {
+                StartEdit();
+            }
         }
 
         Reveal();
@@ -175,6 +202,18 @@ else
 
     private void StartEdit() => Open(ItemDraft.Edit(_data!.TypeOf(Selected!)!, Selected!));
 
+    private void EditOther(Guid item)
+    {
+        if (item == ItemId)
+        {
+            StartEdit();
+            return;
+        }
+
+        _editNext = item;
+        Select(item);
+    }
+
     // A document is long, and so is what the user is reading: those are edited in full width.
     private void Open(ItemDraft draft) =>
         (_draft, _draftPlace, _wide) = (draft, (Key, ItemId), View == "read" || draft.Type.Kind == "document");
@@ -196,9 +235,9 @@ else
     private void KeepSearch()
     {
         _searchInAddress = string.IsNullOrWhiteSpace(_search) ? null : _search;
-        if (View == "read" && _searchInAddress is not null)
+        if (View is "read" or "history" or "review" && _searchInAddress is not null)
         {
-            // The text of one item has no matches to show, the list does.
+            // These views have no matches to show, the list does.
             Navigation.NavigateTo(With("q", _searchInAddress, Navigation.ToAbsoluteUri(ViewLink("items")).AbsoluteUri));
             return;
         }
@@ -209,11 +248,16 @@ else
     private void Go(string parameter, string? value) =>
         Navigation.NavigateTo(With(parameter.ToLowerInvariant(), string.IsNullOrEmpty(value) ? null : value));
 
-    // Without the heading the address may lead to: it belongs to the item that was read.
-    private string With(string parameter, string? value, string? address = null) =>
-        Navigation.GetUriWithQueryParameters((address ?? Navigation.Uri).Split('#')[0], new Dictionary<string, object?> { [parameter] = value });
+    private void ShowVersions((int? From, int To) versions) => Navigation.NavigateTo(With(new() { ["from"] = versions.From, ["to"] = versions.To }));
+
+    private string With(string parameter, string? value, string? address = null) => With(new() { [parameter] = value, ["from"] = null, ["to"] = null }, address);
+
+    // Without the heading the address may lead to: it belongs to the item that was read, as the versions to compare do.
+    private string With(Dictionary<string, object?> parameters, string? address = null) =>
+        Navigation.GetUriWithQueryParameters((address ?? Navigation.Uri).Split('#')[0], parameters);
 
     /// <param name="view">Null for the map.</param>
-    private string ViewLink(string? view) =>
-        $"/projects/{Uri.EscapeDataString(Key)}{(view is null ? "" : "/" + view)}{new Uri(Navigation.Uri).Query}";
+    /// <param name="item">Null for the selected one.</param>
+    private string ViewLink(string? view, Guid? item = null) =>
+        $"/projects/{Uri.EscapeDataString(Key)}{(view is null ? "" : "/" + view)}{new Uri(With("item", (item ?? ItemId)?.ToString())).Query}";
 }

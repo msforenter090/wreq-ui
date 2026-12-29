@@ -1,0 +1,206 @@
+@using System.Net
+@inject IWreqApi Api
+
+@if (_current is not { } changed)
+{
+    <main class="reader">
+        <article>
+            <h1>Nothing to review</h1>
+            <p>No link is suspect: nothing changed since the links to it were made or reviewed.</p>
+        </article>
+    </main>
+}
+else
+{
+    var type = ProjectData.Words(changed.Type);
+    <nav class="tree" aria-label="Changed items">
+        @foreach (var item in Changed())
+        {
+            <button type="button" class="tall" @key="item.Id" aria-pressed="@(item.Id == changed.Id ? "true" : "false")" @onclick="() => OnSelect.InvokeAsync(item.Id)">
+                <strong>@item.Title</strong>
+                <span>@ProjectData.Words(item.Type), @Count(Suspects(item).Count())</span>
+            </button>
+        }
+    </nav>
+    <main class="reader" @key="changed.Id">
+        <article>
+            <h1>@changed.Title</h1>
+            <p class="hint">@type, now version @changed.Version, @changed.Status</p>
+            @if (_error is not null)
+            {
+                <p class="bad" role="alert">@_error</p>
+            }
+            @if (IsDraft(changed))
+            {
+                <div class="notice">
+                    <p>This @type.ToLowerInvariant() is still @changed.Status, so it can change without a new version. It has to leave @changed.Status before links to it can be confirmed.</p>
+                    @if (Selected?.Id != changed.Id)
+                    {
+                        <button type="button" class="button" @onclick="() => OnSelect.InvokeAsync(changed.Id)">Show its status</button>
+                    }
+                </div>
+            }
+            @foreach (var links in Suspects(changed).GroupBy(l => l.ReviewedVersion).OrderBy(g => g.Key))
+            {
+                <h2>Changes since version @links.Key</h2>
+                @if (_read.TryGetValue((changed.Id, links.Key), out var before))
+                {
+                    <Comparison Fields="@(Data.TypeOf(changed)?.Fields ?? [])" Before="before.Fields" After="changed.Fields" />
+                }
+                else if (_unread is not null)
+                {
+                    <ErrorBox Message="@_unread" Retry="ReadAsync" />
+                }
+                else
+                {
+                    <p>Loading…</p>
+                }
+                <h2>@(links.Count() == 1 ? "Does this still fit?" : "Do these still fit?")</h2>
+                @foreach (var group in links.GroupBy(LinkWords.Incoming))
+                {
+                    <h3>@group.Key</h3>
+                    @foreach (var link in group)
+                    {
+                        var other = Data.Find(link.From.Id)!;
+                        <div class="linked @(other.Id == Selected?.Id ? "chosen-link" : "")" @key="link.Id">
+                            <button type="button" class="open" @onclick="() => OnSelect.InvokeAsync(other.Id)"><span>@other.Title</span></button>
+                            <button type="button" class="button" aria-label="@($"Edit {other.Title}")" @onclick="() => OnEdit.InvokeAsync(other.Id)" disabled="@(_busy || !CanEdit)">Edit</button>
+                            <button type="button" class="button valid" aria-label="@($"Still valid: {other.Title}")" @onclick="() => ConfirmAsync(link, changed)"
+                                    disabled="@(_busy || IsDraft(changed) || !_read.ContainsKey((changed.Id, links.Key)))">Still valid</button>
+                        </div>
+                    }
+                }
+            }
+        </article>
+    </main>
+}
+
+@code {
+    // Versions that a link was reviewed at. They are older than the current one, so they never change.
+    private readonly Dictionary<(Guid Item, int Version), ItemVersion> _read = [];
+    private Item? _current;
+    private Guid? _selected;
+    private Guid? _next;
+    private string? _unread;
+    private string? _error;
+    private bool _busy;
+
+    [Parameter, EditorRequired] public ProjectData Data { get; set; } = null!;
+
+    /// <summary>The changed item, or one that links to it: then the details beside show that one.</summary>
+    [Parameter] public Item? Selected { get; set; }
+
+    [Parameter] public EventCallback<Guid> OnSelect { get; set; }
+
+    /// <summary>The user wants to change an item that links to the changed one.</summary>
+    [Parameter] public EventCallback<Guid> OnEdit { get; set; }
+
+    /// <summary>False while another item is being edited.</summary>
+    [Parameter] public bool CanEdit { get; set; } = true;
+
+    /// <summary>The project has changed and must be read again.</summary>
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    protected override Task OnParametersSetAsync()
+    {
+        var before = _current?.Id;
+        _current = Choose();
+        if (_current?.Id != before)
+        {
+            _error = _busy ? _error : null;
+
+            // The last link to the previous one is done: the details beside must show what is reviewed next.
+            _next = before is not null && Selected?.Id == _selected && CanEdit ? _current?.Id : null;
+        }
+
+        _selected = Selected?.Id;
+        return ReadAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_next is { } next)
+        {
+            _next = null;
+            await OnSelect.InvokeAsync(next);
+        }
+    }
+
+    // Selecting an item that links to the changed one must not leave the changed one, also when it has changed itself.
+    private Item? Choose()
+    {
+        var changed = Changed();
+        var current = changed.Find(i => i.Id == _current?.Id);
+        if (Selected is not null && (Selected.Id != _selected || current is null))
+        {
+            if (current is not null && Suspects(current).Any(l => l.From.Id == Selected.Id))
+            {
+                return current;
+            }
+
+            return changed.Find(i => i.Id == Selected.Id)
+                ?? changed.Find(i => Suspects(i).Any(l => l.From.Id == Selected.Id))
+                ?? current ?? changed.FirstOrDefault();
+        }
+
+        return current ?? changed.FirstOrDefault();
+    }
+
+    private async Task ReadAsync()
+    {
+        _unread = null;
+        if (_current is not { } item)
+        {
+            return;
+        }
+
+        try
+        {
+            foreach (var version in Suspects(item).Select(l => l.ReviewedVersion).Distinct().Where(v => !_read.ContainsKey((item.Id, v))).ToList())
+            {
+                _read[(item.Id, version)] = await Api.GetVersionAsync(Data.Key, item.Id, version);
+            }
+        }
+        catch (WreqApiException ex)
+        {
+            _unread = ex.Message;
+        }
+    }
+
+    // Sends the version that is on the screen, so that a change made in the meantime is not confirmed unseen.
+    private async Task ConfirmAsync(Link link, Item seen)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        (_busy, _error) = (true, null);
+        try
+        {
+            await Api.ReviewLinkAsync(Data.Key, link.Id, new LinkReview(seen.Version));
+        }
+        catch (WreqApiException ex)
+        {
+            _error = ex.Status == HttpStatusCode.Conflict
+                ? "Not confirmed: this was changed elsewhere in the meantime. You now see the current state; please look again."
+                : ex.Message;
+            if (ex.Status is null)
+            {
+                _busy = false;
+                return;
+            }
+        }
+
+        await OnChanged.InvokeAsync();
+        _busy = false;
+    }
+
+    private bool IsDraft(Item item) => item.Status == Data.TypeOf(item)?.InitialStatus;
+
+    private IEnumerable<Link> Suspects(Item item) => Data.LinksTo(item).Where(l => l.Suspect);
+
+    private List<Item> Changed() => [.. Data.Items.Where(i => Suspects(i).Any())];
+
+    private static string Count(int links) => links == 1 ? "1 link" : $"{links} links";
+}

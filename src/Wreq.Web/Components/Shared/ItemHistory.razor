@@ -1,0 +1,170 @@
+@inject IWreqApi Api
+
+@* The page gives this component another key for another item, so only a change of the same item has to be noticed here. *@
+@if (Item is null)
+{
+    <main class="reader"><p class="empty">Select an item to see its versions.</p></main>
+}
+else
+{
+    var (from, to) = Shown();
+    <nav class="tree" aria-label="Versions">
+        @foreach (var version in _versions.Reverse())
+        {
+            <button type="button" class="tall" @key="version.Version" aria-pressed="@(version.Version == to ? "true" : "false")" @onclick="() => ShowAsync(Before(version.Version), version.Version)">
+                <strong>Version @version.Version</strong>
+                <span>@version.Status, @version.CreatedAtUtc.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) UTC</span>
+                <span>@version.CreatedBy</span>
+            </button>
+        }
+    </nav>
+    <main class="reader">
+        <article>
+            <div class="top-line">
+                <h1>@Item.Title</h1>
+                <a class="button close" href="@CloseLink">Close</a>
+            </div>
+            @if (_error is not null)
+            {
+                <ErrorBox Message="@_error" Retry="LoadAsync" />
+            }
+            else if (_versions.Count == 0 || (from is not null && !_read.ContainsKey(from.Value)) || !_read.ContainsKey(to))
+            {
+                <p>Loading…</p>
+            }
+            else if (from is null)
+            {
+                <div class="versions">
+                    <h2>Version @to</h2>
+                    @if (Before(to) is { } previous)
+                    {
+                        <button type="button" class="link" @onclick="() => ShowAsync(previous, to)">Show what changed in it</button>
+                    }
+                    else if (_versions.Count == 1)
+                    {
+                        <p class="hint">The only version so far.</p>
+                    }
+                </div>
+                @foreach (var field in Fields.Where(f => _read[to].Text(f.Name) is not null))
+                {
+                    <section class="old">
+                        <h3>@ProjectData.Words(field.Name)</h3>
+                        @if (field.Type == "markdown")
+                        {
+                            <div class="markdown">@MarkdownRenderer.ToHtml(_read[to].Text(field.Name))</div>
+                        }
+                        else
+                        {
+                            <p>@_read[to].Text(field.Name)</p>
+                        }
+                    </section>
+                }
+            }
+            else
+            {
+                <div class="versions">
+                    <h2>Changes</h2>
+                    <label>from <select id="from-version" @bind:get="from.Value" @bind:set="v => ShowAsync(v, to)">@Options(to)</select></label>
+                    <label>to <select id="to-version" @bind:get="to" @bind:set="v => ShowAsync(from, v)">@Options(from.Value)</select></label>
+                    <button type="button" class="link" @onclick="() => ShowAsync(null, to)">Read version @to in full</button>
+                </div>
+                <Comparison Fields="Fields" Before="_read[from.Value].Fields" After="_read[to].Fields" />
+            }
+        </article>
+    </main>
+}
+
+@code {
+    private readonly Dictionary<int, ItemVersion> _read = [];
+    private IReadOnlyList<VersionSummary> _versions = [];
+    private int? _revision;
+    private string? _error;
+
+    [Parameter, EditorRequired] public ProjectData Data { get; set; } = null!;
+
+    [Parameter] public Item? Item { get; set; }
+
+    /// <summary>The older one of the versions to compare. Without it, but with <see cref="To"/>, that version is shown in full.</summary>
+    [Parameter] public int? From { get; set; }
+
+    [Parameter] public int? To { get; set; }
+
+    [Parameter] public EventCallback<(int? From, int To)> OnShow { get; set; }
+
+    /// <summary>The address of the view the user came from.</summary>
+    [Parameter, EditorRequired] public string CloseLink { get; set; } = "";
+
+    private IReadOnlyList<ItemField> Fields => Data.TypeOf(Item!)?.Fields ?? [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Item is not null && (_revision != Item.Revision || (_versions.Count > 0 && _error is null)))
+        {
+            await LoadAsync();
+        }
+    }
+
+    // Reads what is not there yet. The last version can still change while it is in its initial status, so after a change of the
+    // item everything is read again.
+    private async Task LoadAsync()
+    {
+        _error = null;
+        var revision = Item!.Revision;
+        try
+        {
+            if (_revision != revision)
+            {
+                _revision = revision;
+                var versions = await Api.GetVersionsAsync(Data.Key, Item.Id);
+                if (_revision != revision)
+                {
+                    return; // changed once more in the meantime, which has started another reading
+                }
+
+                _read.Clear();
+                _versions = versions;
+            }
+
+            var (from, to) = Shown();
+            foreach (var number in new[] { from, to }.OfType<int>().Where(n => n > 0 && !_read.ContainsKey(n)).ToList())
+            {
+                var version = await Api.GetVersionAsync(Data.Key, Item.Id, number);
+                if (_revision == revision)
+                {
+                    _read[number] = version;
+                }
+            }
+        }
+        catch (WreqApiException ex)
+        {
+            (_error, _revision) = (ex.Message, null);
+        }
+    }
+
+    // What the address asks for, as far as there are such versions. Otherwise the last change.
+    private (int? From, int To) Shown()
+    {
+        var last = _versions.Count == 0 ? 0 : _versions[^1].Version;
+        var (from, to) = (Known(From), Known(To));
+        return (from, to) switch
+        {
+            (null, null) => (Before(last), last),
+            (null, { } only) => (null, only),
+            ({ } one, _) when one == (to ?? last) => (null, one),
+            ({ } one, _) => (Math.Min(one, to ?? last), Math.Max(one, to ?? last)),
+        };
+    }
+
+    private int? Known(int? version) => _versions.Any(v => v.Version == version) ? version : null;
+
+    private int? Before(int version) => _versions.LastOrDefault(v => v.Version < version)?.Version;
+
+    private Task ShowAsync(int? from, int to) => OnShow.InvokeAsync((from, to));
+
+    private RenderFragment Options(int other) => @<text>
+        @foreach (var version in _versions.Where(v => v.Version != other))
+        {
+            <option @key="version.Version" value="@version.Version">version @version.Version</option>
+        }
+    </text>;
+}

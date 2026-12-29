@@ -6,6 +6,7 @@
     --surface: light-dark(#fff, #181b21); --ground: light-dark(#f3f4f6, #101216); --hover: light-dark(#f8f9fb, #20242c);
     --line: light-dark(#d9dce3, #30353f); --soft: light-dark(#e6e8ed, #282d36); --edge: light-dark(#8d93a1, #737b8c);
     --control: light-dark(#b9bec9, #575f6e); --arrow: light-dark(#b4b9c5, #626a7a); --folder: light-dark(#dfe3ec, #2a303c); --picked: light-dark(#d3dbf5, #2d3a61);
+    --gone: light-dark(#fce4de, #4b221a); --added: light-dark(#d9f2df, #16391f); --good: light-dark(#17602b, #8fe0a6);
     --bar: light-dark(#16181d, #0b0c0f); --tab: light-dark(#fff, #363e4e); --tab-ink: light-dark(#16181d, #fff);
 }
 :root[data-theme=light] { color-scheme: light; }
@@ -116,6 +117,10 @@ marker.suspect { fill: var(--bad); }
 .tree button { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; min-height: 38px; padding-right: 12px; border-radius: 6px; }
 .tree button[aria-pressed=true] { background: var(--picked); font-weight: 600; }
 .tree .count { color: var(--muted); font-weight: 400; }
+.tree .tall { display: block; margin-bottom: 2px; padding: 9px 12px; }
+.tall strong, .tall span { display: block; overflow-wrap: anywhere; }
+.tall strong { font-weight: 600; }
+.tall span { color: var(--muted); font-size: 13px; font-weight: 400; }
 .list { flex: 1 1 420px; overflow: auto; }
 .row { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 58px; padding: 8px 18px; border-bottom: 1px solid var(--soft); }
 .row:hover { background: var(--hover); }
@@ -132,6 +137,25 @@ marker.suspect { fill: var(--bad); }
 .reader h1 { font-size: 28px; line-height: 1.2; }
 .reader article > h2 { margin: 30px 0 8px; padding-bottom: 6px; border-bottom: 1px solid var(--line); font-size: 21px; }
 .reader .top-line { margin-bottom: 18px; }
+.reader .close { flex: none; }
+.reader h3 { margin: 20px 0 6px; font-size: 14px; color: var(--muted); }
+.reader .error { margin: 12px 0; }
+.versions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.versions h2 { font-size: 21px; }
+.versions label { display: flex; align-items: center; gap: 8px; }
+.versions select { min-height: 40px; padding: 0 8px; border: 1px solid var(--control); border-radius: 6px; background: var(--surface); }
+.versions .link { margin-left: auto; }
+.change > p { font-size: 15px; }
+.diff { padding: 10px 14px; border: 1px solid var(--line); border-radius: 6px; font-size: 15px; line-height: 1.55; overflow-wrap: anywhere; }
+.diff p { min-height: 1.55em; margin: 0 -14px; padding: 0 14px; white-space: pre-wrap; }
+.diff .removed { background: var(--gone); }
+.diff .added { background: var(--added); }
+del { border-radius: 2px; background: var(--gone); color: var(--bad); }
+ins { border-radius: 2px; background: var(--added); color: var(--good); text-underline-offset: 3px; }
+del + ins { margin-left: 3px; }
+.diff summary { width: fit-content; min-height: 32px; padding: 5px 0; color: var(--link); font-size: 13px; cursor: pointer; }
+.reader .linked { gap: 8px; padding: 6px 0; }
+.chosen-link { box-shadow: -10px 0 0 var(--surface), -13px 0 0 var(--focus); }
 
 .panel { flex: 0 0 min(400px, 34vw); overflow: auto; padding: 18px 20px 32px; border-left: 1px solid var(--line); overflow-wrap: anywhere; }
 .panel .empty { padding: 0; }
@@ -139,6 +163,8 @@ marker.suspect { fill: var(--bad); }
 .editing > .top-line h2 { margin-top: 4px; }
 .panel h3 { margin: 18px 0 4px; font-size: 13px; color: var(--muted); }
 .panel .kind, .panel .facts { color: var(--muted); font-size: 13px; }
+.panel .facts { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; }
+.panel .history { padding: 6px 0; font-weight: 600; }
 .panel .badge { padding: 2px 8px; border: 1px solid var(--blue); border-radius: 4px; }
 .panel .badge.later { border-color: var(--link); color: var(--link); }
 .panel > .bad { margin-top: 18px; }
@@ -167,6 +193,7 @@ marker.suspect { fill: var(--bad); }
 .linked .open { flex: 1 1 200px; min-height: 40px; padding: 9px 0; }
 .linked .open > span:first-child { color: var(--link); font-weight: 500; }
 .linked .open .bad { display: block; font-size: 13px; }
+.linked .review { min-height: 34px; padding: 0 12px; color: var(--bad); border-color: var(--bad); font-size: 13px; }
 .linked .remove { height: 40px; color: var(--muted); }
 .confirm { display: flex; flex: 1 0 100%; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px 0 12px; }
 .confirm p { flex: 1 0 100%; }

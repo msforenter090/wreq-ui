@@ -41,6 +41,19 @@ public class WreqApiTests
     }
 
     [Fact]
+    public async Task Versions_are_read_as_a_list_and_one_by_one()
+    {
+        var id = Guid.Parse("8023f4df-db9f-47fa-9a0f-4ac941514dc9");
+        _handler.Body = """[{"version":1,"status":"approved","createdAtUtc":"2026-12-29T15:24:42Z","createdBy":"someone"},{"version":2,"status":"draft","createdAtUtc":"2026-12-30T15:24:42Z","createdBy":"someone"}]""";
+        Assert.Equal([(1, "approved"), (2, "draft")], (await Api.GetVersionsAsync("A/B", id)).Select(v => (v.Version, v.Status)));
+
+        _handler.Body = """{"version":1,"status":"approved","fields":{"title":"Search"},"createdAtUtc":"2026-12-29T15:24:42Z","createdBy":"someone"}""";
+        Assert.Equal("Search", (await Api.GetVersionAsync("A/B", id, 1)).Fields["title"].GetString());
+
+        Assert.Equal([$"http://api.test/projects/A%2FB/items/{id}/versions", $"http://api.test/projects/A%2FB/items/{id}/versions/1"], _handler.Requests);
+    }
+
+    [Fact]
     public async Task A_problem_response_becomes_its_detail()
     {
         _handler.Status = HttpStatusCode.NotFound;
@@ -81,6 +94,7 @@ public class WreqApiTests
         await Api.SetStatusAsync("A/B", id, new StatusChange(2, "approved"));
         _handler.Body = $$$"""{"id":"{{{id}}}","type":"verifies","from":{"id":"{{{id}}}","type":"a","version":1},"to":{"id":"{{{other}}}","type":"b","version":1},"suspect":false,"reviewedVersion":1}""";
         await Api.CreateLinkAsync("A/B", new NewLink("verifies", id, other));
+        await Api.ReviewLinkAsync("A/B", id, new LinkReview(2));
         _handler.Status = HttpStatusCode.NoContent;
         _handler.Body = "";
         await Api.RemoveLinkAsync("A/B", id);
@@ -92,6 +106,7 @@ public class WreqApiTests
                 $$$"""PUT /projects/A%2FB/items/{{{id}}} {"revision":2,"path":"~/b","fields":{"title":"Search","estimate":3}}""",
                 $$$"""PUT /projects/A%2FB/items/{{{id}}}/status {"revision":2,"status":"approved"}""",
                 $$$"""POST /projects/A%2FB/links {"type":"verifies","from":"{{{id}}}","to":"{{{other}}}"}""",
+                $$$"""PUT /projects/A%2FB/links/{{{id}}}/review {"version":2}""",
                 $"DELETE /projects/A%2FB/links/{id} ",
             ],
             _handler.Sent);

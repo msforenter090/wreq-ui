@@ -12,6 +12,9 @@ only talks to the wreq API.
   it links to. The more depends on an item, the larger its dot. Needs a browser with WebGL
 - **Items:** a path tree, search, a type filter, and a filter for items nothing links to yet
 - **Details:** the fields and links of the selected item, and its status, which can be changed right there
+- **Review:** the items that changed since the links to them were reviewed, with what is different. Each link that still fits is
+  confirmed with "Still valid"; the item it comes from can be edited beside the change
+- **History:** the versions of an item, with what changed between any two of them, or one old version in full
 - **Reading:** "Read" opens the Markdown texts of an item in full width, with a table of contents
 - **Creating and editing:** a form with the fields the project's workflow declares, with a preview for Markdown. In full width the
   preview is beside the text and follows while typing; documents open that way. A new item
@@ -20,9 +23,9 @@ only talks to the wreq API.
 - **Nothing gets lost:** what the API refuses is explained at the field, and unsaved text is not dropped without asking. If
   the item was changed elsewhere in the meantime, both texts are shown before anything is replaced
 - **Light and dark:** follows the computer until you choose with the button at the top right; the choice is kept in the browser
-- The address holds the view, the selected item and the filters, so bookmarks and the back button work
+- The address holds the view, the selected item, the versions to compare and the filters, so bookmarks and the back button work
 
-Next: reviewing suspect links, and version history. Items cannot be deleted yet; set the status to `obsolete` if the workflow has it.
+Items cannot be deleted yet; set the status to `obsolete` if the workflow has it.
 
 ## Running it
 

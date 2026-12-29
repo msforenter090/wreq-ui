@@ -1,0 +1,62 @@
+@* What differs between two versions of an item. It shows the text as it was written: formatted Markdown would hide some changes. *@
+@if (_changes.Count == 0)
+{
+    <p class="empty">All fields are the same.</p>
+}
+@foreach (var change in _changes)
+{
+    <section class="change">
+        <h3>@ProjectData.Words(change.Field.Name)</h3>
+        @if (change.Field.Type is "enum" or "integer")
+        {
+            <p><Value Text="@change.Before" Change="Change.Removed" /> → <Value Text="@change.After" Change="Change.Added" /></p>
+        }
+        else
+        {
+            <div class="diff">
+                @foreach (var part in TextDiff.Compare(change.Before, change.After))
+                {
+                    @if (part.Folded)
+                    {
+                        <details>
+                            <summary>@part.Lines.Count unchanged lines</summary>
+                            @foreach (var line in part.Lines)
+                            {
+                                <p>@line.Pieces[0].Text</p>
+                            }
+                        </details>
+                    }
+                    else
+                    {
+                        @foreach (var line in part.Lines)
+                        {
+                            <p class="@(line.Whole switch { Change.Removed => "removed", Change.Added => "added", _ => null })">@foreach (var piece in line.Pieces)
+                            {<Value Text="@piece.Text" Change="piece.Change" />}</p>
+                        }
+                    }
+                }
+            </div>
+        }
+    </section>
+}
+@if (_changes.Count > 0 && _same.Count > 0)
+{
+    <p class="hint">Not changed: @string.Join(", ", _same).</p>
+}
+
+@code {
+    private IReadOnlyList<FieldChange> _changes = [];
+    private List<string> _same = [];
+
+    [Parameter, EditorRequired] public IReadOnlyList<ItemField> Fields { get; set; } = [];
+
+    [Parameter, EditorRequired] public IReadOnlyDictionary<string, System.Text.Json.JsonElement> Before { get; set; } = null!;
+
+    [Parameter, EditorRequired] public IReadOnlyDictionary<string, System.Text.Json.JsonElement> After { get; set; } = null!;
+
+    protected override void OnParametersSet()
+    {
+        _changes = FieldChange.Between(Fields, Before, After);
+        _same = [.. Fields.Where(f => After.ContainsKey(f.Name)).Except(_changes.Select(c => c.Field)).Select(f => ProjectData.Words(f.Name))];
+    }
+}
