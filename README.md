@@ -8,6 +8,8 @@ Read-only so far.
   and its acceptance criteria to follow the links. A requirement that derives from another is indented under it, in a
   branch that can be closed; when the other one is in a different path, a label above the requirement names it and takes you
   there. Suspect links are red
+- **3D:** the whole project as a tree you can turn: the project in the middle, a branch per path, and every item under the one
+  it links to. The more depends on an item, the larger its dot. Needs a browser with WebGL
 - **Items:** a path tree, search, a type filter, and a filter for items nothing links to yet
 - **Details:** the fields and links of the selected item
 - The address holds the view, the selected item and the filters, so bookmarks and the back button work
@@ -35,3 +37,9 @@ To use an API at another address, set `WreqApi__BaseUrl`. The UI accepts only re
 yet, so do not expose it to a network.
 
 Tests: `dotnet test`
+
+## Libraries in this repository
+
+The 3D view uses [3d-force-graph](https://github.com/vasturiano/3d-force-graph) 1.80.3 and, for the glow,
+[three.js](https://threejs.org) 0.187.0. Both have the MIT license; their files are unchanged copies from npm in
+`src/Wreq.Web/wwwroot/lib`, so the UI works without internet access.

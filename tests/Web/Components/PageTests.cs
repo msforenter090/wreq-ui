@@ -6,6 +6,7 @@ using NSubstitute.ExceptionExtensions;
 using Wreq.Web.Api;
 using Wreq.Web.Components;
 using Wreq.Web.Components.Pages;
+using Wreq.Web.Components.Shared;
 using static Wreq.Web.Tests.TestData;
 
 namespace Wreq.Web.Tests.Components;
@@ -125,6 +126,26 @@ public class PageTests : BunitContext
 
         Navigation.NavigateTo(page.FindAll(".top nav a")[0].GetAttribute("href")!);
         Assert.Equal("By path", page.Find(".sheet .item.selected .title").TextContent);
+    }
+
+    [Fact]
+    public async Task The_3d_view_shares_the_selected_item_with_the_other_views()
+    {
+        var module = JSInterop.SetupModule("./Components/Shared/GraphView.razor.js");
+        module.Mode = JSRuntimeMode.Loose;
+        module.SetupModule("create", _ => true).Mode = JSRuntimeMode.Loose;
+        var page = Open("/projects/WREQ/3d");
+        Assert.Equal("3D", page.Find("nav [aria-current=page]").TextContent);
+
+        await page.FindComponent<GraphView>().Instance.SelectAsync(_criterion.Id);
+
+        Assert.EndsWith($"/3d?item={_criterion.Id}", Navigation.Uri, StringComparison.Ordinal);
+        Assert.Equal("By path", page.Find(".panel h2").TextContent);
+        Assert.Equal($"/projects/WREQ?item={_criterion.Id}", page.Find("nav a").GetAttribute("href"));
+        await _api.Received(1).GetItemsAsync("WREQ", Arg.Any<CancellationToken>());
+
+        page.Find(".tools .link").Click();
+        Assert.EndsWith("/projects/WREQ/3d", Navigation.Uri, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -7,8 +7,9 @@
     <a class="brand" href="/">wreq</a>
     <span class="project">@Key</span>
     <nav aria-label="Views">
-        <a href="@ViewLink("")" aria-current="@(ShowItems ? null : "page")">Map</a>
-        <a href="@ViewLink("/items")" aria-current="@(ShowItems ? "page" : null)">Items</a>
+        <a href="@ViewLink("")" aria-current="@(View is null ? "page" : null)">Map</a>
+        <a href="@ViewLink("/items")" aria-current="@(View == "items" ? "page" : null)">Items</a>
+        <a href="@ViewLink("/3d")" aria-current="@(View == "3d" ? "page" : null)">3D</a>
     </nav>
     <input id="search" type="search" aria-label="Search titles and text" placeholder="Search titles and text"
            value="@_search" @oninput="e => _search = e.Value?.ToString()" @onchange="KeepSearch">
@@ -26,10 +27,14 @@ else if (_data is null)
 else
 {
     <div class="split">
-        @if (ShowItems)
+        @if (View == "items")
         {
             <ItemList Data="_data" Search="@_search" Selected="Selected?.Id" Path="@Path" PathChanged="p => Go(nameof(Path), p)"
                       Type="@Type" TypeChanged="t => Go(nameof(Type), t)" OnSelect="Select" />
+        }
+        else if (View == "3d")
+        {
+            <GraphView Data="_data" Search="@_search" Selected="Selected?.Id" OnSelect="Select" @bind-Turning="_turning" />
         }
         else
         {
@@ -48,6 +53,7 @@ else
     private string? _search;
     private string? _searchInAddress;
     private Guid? _revealed;
+    private bool? _turning;
 
     [Parameter] public string Key { get; set; } = "";
 
@@ -64,8 +70,6 @@ else
     [SupplyParameterFromQuery(Name = "q")] private string? Query { get; set; }
 
     private Item? Selected => _data?.Find(ItemId);
-
-    private bool ShowItems => View == "items";
 
     protected override async Task OnParametersSetAsync()
     {
@@ -116,7 +120,9 @@ else
         _revealed = Selected?.Id;
     }
 
-    private void Select(Guid item) => Go("item", item.ToString());
+    private void Select(Guid item) => Select((Guid?)item);
+
+    private void Select(Guid? item) => Go("item", item?.ToString());
 
     private void KeepSearch()
     {

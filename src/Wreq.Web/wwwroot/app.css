@@ -85,6 +85,17 @@ marker.plain { fill: var(--edge); }
 marker.on { fill: var(--blue); }
 marker.suspect { fill: var(--bad); }
 
+.graph { flex: 1; display: flex; flex-direction: column; }
+.stage { position: relative; flex: 1; overflow: hidden; background: #0d0d0d; color: #fff; }
+.canvas3d, .labels { position: absolute; inset: 0; overflow: hidden; }
+.labels { pointer-events: none; }
+.labels span { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 13px; line-height: 1.2; text-shadow: 0 0 4px #000, 0 0 8px #000; }
+.labels .path { border: 0; background: none; font-size: 15px; font-weight: 700; }
+.labels .project { font-size: 20px; font-weight: 700; }
+.labels .item { border: 0; }
+.stage .tip { max-width: 260px; padding: 6px 10px; border-radius: 6px; background: #000c; font: 500 14px/1.35 "IBM Plex Sans", system-ui, sans-serif; }
+.stage .wait { position: absolute; inset: 0; display: grid; place-content: center; padding: 24px; text-align: center; }
+
 .tree { flex: 0 1 230px; overflow: auto; padding: 10px 8px; background: var(--ground); }
 .tree button { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; min-height: 38px; padding-right: 12px; border-radius: 6px; }
 .tree button[aria-pressed=true] { background: #d3dbf5; font-weight: 600; }
@@ -115,7 +126,7 @@ marker.suspect { fill: var(--bad); }
 
 @media (max-width: 900px) {
     .split { flex-direction: column; height: auto; }
-    .canvas { height: 70vh; flex: none; }
+    .canvas, .stage { height: 70vh; flex: none; }
     .tree, .list, .panel { flex: none; overflow: visible; }
     .panel { border-left: 0; border-top: 2px solid var(--ink); }
 }
