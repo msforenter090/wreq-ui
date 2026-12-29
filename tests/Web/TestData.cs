@@ -3,24 +3,31 @@ using Wreq.Web.Api;
 
 namespace Wreq.Web.Tests;
 
-/// <summary>A small project on a workflow like <c>examples/workflow.yaml</c>: test → criterion → requirement, and a document type.</summary>
+/// <summary>A small project on a workflow like <c>examples/wreq/workflow.yaml</c> of wreq: test → criterion → requirement, and a document type.</summary>
 internal static class TestData
 {
+    private static readonly string[] Statuses = ["draft", "approved", "obsolete"];
+
     public static readonly ProjectWorkflow Workflow = new("default", 1, new WorkflowDefinition(
         [
-            new ItemType("requirement", "REQ", "item", [new("title", "string"), new("kind", "enum"), new("text", "markdown")]),
-            new ItemType("acceptanceCriterion", "AC", "item", [new("title", "string"), new("then", "markdown")]),
-            new ItemType("behavioralTest", "BT", "item", [new("title", "string")]),
-            new ItemType("testPlan", "TP", "document", [new("title", "string"), new("content", "markdown")]),
+            Type("requirement", "REQ", Field("title", "string", true), Field("kind", "enum", true) with { Values = ["functional", "constraint"] },
+                Field("estimate", "integer") with { Min = 0 }, Field("text", "markdown")),
+            Type("acceptanceCriterion", "AC", Field("title", "string", true), Field("then", "markdown")),
+            Type("behavioralTest", "BT", Field("title", "string", true)),
+            Type("testPlan", "TP", Field("title", "string", true), Field("content", "markdown")) with { Kind = "document" },
         ],
         [
-            new LinkType("verifies", "acceptanceCriterion", "requirement", true),
-            new LinkType("tests", "behavioralTest", "acceptanceCriterion", true),
-            new LinkType("derivesFrom", "requirement", "requirement", false),
+            new LinkType("verifies", "acceptanceCriterion", "requirement", true, true),
+            new LinkType("tests", "behavioralTest", "acceptanceCriterion", true, true),
+            new LinkType("derivesFrom", "requirement", "requirement", false, true),
         ]));
 
+    public static ItemType Type(string name, string prefix, params ItemField[] fields) => new(name, prefix, "item", fields, Statuses, "draft");
+
+    public static ItemField Field(string name, string type, bool required = false) => new(name, type, required, [], null, null);
+
     public static Item Item(string type, string title, string path = "~/a", params (string Name, object Value)[] fields) => new(
-        Guid.NewGuid(), type, path, 1, "draft",
+        Guid.NewGuid(), type, path, 1, 1, "draft",
         fields.Append(("title", title)).ToDictionary(f => f.Item1, f => JsonSerializer.SerializeToElement(f.Item2)),
         new DateTime(2026, 12, 29, 10, 30, 0, DateTimeKind.Utc));
 

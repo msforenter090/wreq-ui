@@ -92,8 +92,8 @@ class Graph {
             }
             if (this.nodes.some(n => n.x === undefined || !n.__threeObj)) {
                 requestAnimationFrame(placed);
-            } else if (before.size === 0) {
-                this.frame(this.focus(), 0);
+            } else if (before.size === 0 || this.waiting) {
+                this.frame(this.focus(), before.size === 0 ? 0 : 900);
             }
         };
         placed();
@@ -199,12 +199,13 @@ class Graph {
         this.framed = nodes;
         this.moved = false;
         const [width, height] = [this.canvas.clientWidth, this.canvas.clientHeight];
-        if (!width || !height || nodes.length === 0 || nodes.some(n => n.x === undefined)) {
+        this.waiting = nodes.some(n => n.x === undefined); // a new item, which gets its place a moment later
+        if (!width || !height || nodes.length === 0 || this.waiting) {
             return;
         }
         const mean = axis => nodes.reduce((sum, n) => sum + n[axis], 0) / nodes.length;
         const center = { x: mean('x'), y: mean('y'), z: mean('z') }, whole = nodes.length === this.nodes.length;
-        const radius = Math.max(38, ...nodes.map(n => Math.hypot(n.x - center.x, n.y - center.y, n.z - center.z) + 8));
+        const radius = Math.max(65, ...nodes.map(n => Math.hypot(n.x - center.x, n.y - center.y, n.z - center.z) + 8));
         const tall = this.drawing.camera().fov * Math.PI / 360, wide = Math.atan(Math.tan(tall) * width / height);
         const distance = radius / Math.sin(Math.min(tall, wide)) * (whole ? 0.8 : 1.08);
         const from = this.drawing.cameraPosition(), axes = ['x', 'y', 'z'];

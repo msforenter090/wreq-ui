@@ -34,6 +34,16 @@ public class MarkdownRendererTests
     }
 
     [Fact]
+    public void Headings_are_listed_and_can_be_linked_to()
+    {
+        var (html, headings) = MarkdownRenderer.WithHeadings("# Use of `file` in *seeds*\n\ntext\n\n### status\n\n#\n", "part-1");
+
+        Assert.Equal([new Heading("part-1-1", 1, "Use of file in seeds"), new Heading("part-1-2", 3, "status")], headings);
+        Assert.Contains("<h3 id=\"part-1-2\">status</h3>", html.Value, StringComparison.Ordinal);
+        Assert.DoesNotContain("id=\"status\"", html.Value, StringComparison.Ordinal); // the page has its own element with this id
+    }
+
+    [Fact]
     public void Web_links_keep_their_target() =>
         Assert.Contains("href=\"https://example.com/\"", MarkdownRenderer.ToHtml("[x](https://example.com/)").Value, StringComparison.Ordinal);
 }

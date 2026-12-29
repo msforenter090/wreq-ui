@@ -1,0 +1,13 @@
+@switch (Change)
+{
+    case Change.Removed when Text is not null:<del>@Text</del>break;
+    case Change.Added when Text is not null:<ins>@Text</ins>break;
+    default:@(Text ?? "none")break;
+}
+
+@code {
+    /// <summary>Null when there is no value.</summary>
+    [Parameter, EditorRequired] public string? Text { get; set; }
+
+    [Parameter] public Change Change { get; set; }
+}

@@ -18,7 +18,7 @@ public class ProjectDataTests
     {
         var definition = Workflow.Definition with
         {
-            LinkTypes = [.. Workflow.Definition.LinkTypes, new LinkType("blocks", "requirement", "behavioralTest", false)],
+            LinkTypes = [.. Workflow.Definition.LinkTypes, new LinkType("blocks", "requirement", "behavioralTest", false, false)],
         };
 
         var data = new ProjectData("WREQ", Workflow with { Definition = definition }, [], []);

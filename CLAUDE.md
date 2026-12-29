@@ -1,24 +1,30 @@
 # wreq-ui
 
 The web UI of wreq (requirements management). A separate program that only talks to the wreq API, whose code is in its own
-repository (https://github.com/msforenter090/wreq). Read-only for now. See `README.md` for what it does and how to run it.
+repository (https://github.com/msforenter090/wreq). See `README.md` for what it does and how to run it.
 
 ## Scope
-- Done: project list, map, 3D view and item list of a project with search, and a details panel
-- Next: creating and editing items, then reviewing suspect links and version history
-- Later: login, access for clients, baselines
+- Done: project list, map, 3D view and item list of a project with search, a details panel, a reading view for longer texts,
+  creating and editing items with a live Markdown preview, status changes, adding and removing links, reviewing suspect links,
+  version history
+- Not possible yet: deleting items (the API cannot), creating projects, uploading workflows
+- Later: login, access for clients, baselines, bringing back an old version
 
 ## Stack
-- .NET 11, Blazor (interactive server, no prerendering), Markdig; 3d-force-graph and three.js for the 3D view; tests use xUnit, NSubstitute and bUnit
+- .NET 11, Blazor (interactive server, no prerendering), Markdig, DiffPlex; 3d-force-graph and three.js for the 3D view; tests use xUnit, NSubstitute and bUnit
 - Shared settings are in `Directory.Build.props` (nullable, warnings as errors, analyzers)
 
 ## Layout
 - `src/Wreq.Web`: `Api/` has the client (`IWreqApi`) and its own models of the API's responses, `ProjectData` the lookups the
-  pages share, `Map/MapLayout.cs` the positions of the map (plain C#, no Blazor), `Graph/GraphData.cs` what the 3D view draws, `Components/` the pages
-- The only JavaScript is `Components/Shared/GraphView.razor.js`, which draws the 3D view. `wwwroot/lib` has unchanged copies of the
+  pages share, `Map/MapLayout.cs` the positions of the map (plain C#, no Blazor), `Graph/GraphData.cs` what the 3D view draws,
+  `Editing/ItemDraft.cs` what is typed into the form of an item (plain C#), `Comparing/` what differs between two versions (plain
+  C#), `Components/` the pages
+- The only JavaScript is `Components/Shared/GraphView.razor.js`, which draws the 3D view, `wwwroot/theme.js`, which switches
+  between light and dark, `wwwroot/reconnect.js` for the box shown when the server stops (in `App.razor`), and
+  `wwwroot/preview.js`, which scrolls the preview along with the text beside it. `wwwroot/lib` has unchanged copies of the
   libraries it needs: never edit them, and update both the files and the versions in `README.md`
 - `tests/Web` (project `Wreq.Web.Tests`): map layout, API client and Markdown unit tests, and page tests (bUnit) with `IWreqApi`
-  mocked. Page tests render `Routes`, so that navigation goes through the router as in the browser
+  mocked (`PageTests` for reading, `EditingTests` for writing, `HistoryTests`, `ReviewTests`). Page tests render `Routes`, so that navigation goes through the router as in the browser
 
 ## Commands
 - Build: `dotnet build`; test: `dotnet test`
@@ -41,8 +47,26 @@ repository (https://github.com/msforenter090/wreq). Read-only for now. See `READ
   Tests cannot see the drawing, so check changes to the script in a browser
 - Whatever is closed on the map (path, item, branch) says how much it hides, and how much of that is suspect. Selecting an item
   opens everything above it (`MapState.Reveal`), and a search ignores what is closed
-- Show item text through `MarkdownRenderer` only: it drops raw HTML, images and unsafe links
-- The address holds the view, selected item, path, type and search. Blazor redraws a page only when a parameter changes, so read
+- The API checks everything that is written; the UI repeats no rule, but shows the API's messages at the field they are about
+  (`WreqApiException.Errors`, by place: `fields.title`, `path`, `links.verifies[0]`)
+- Every change sends the item's `Revision` as last read. On a conflict nothing is replaced silently: `ItemDraft.Rebase` keeps
+  what the user typed, takes over the stored text for the rest, and the form shows both where they differ
+- A review confirms the version that is on the screen (`ItemReview`), never simply the current one, so a change made in the meantime
+  is not confirmed unseen. Old versions never change and are kept; the current one is read again after each change of the item
+- `Comparison` shows Markdown as it was written: formatted, some changes would not be visible
+- After a change the project is read again; the pages never patch their own copy
+- Bind inputs with `@bind` (and `@bind:event="oninput"`), never with `value` and `@oninput`: without `@bind`, a late answer from
+  the server overwrites letters typed in the meantime. Tests cannot see this
+- An input's text reaches the server in one message, so `MaximumReceiveMessageSize` in `Program.cs` limits the length of a field
+- Colors are variables at the top of `wwwroot/app.css`, each with a light and a dark value (`light-dark()`). Use those, and look at
+  both themes after a change. `--blue` is a background for white text, `--link` is for blue text and lines. The 3D view is always dark
+- Show item text through `MarkdownRenderer` only: it drops raw HTML, images and unsafe links. Its headings get numbered ids, never
+  ids made from their text, which could clash with ids of the page
+- A link to a heading needs the whole address before the `#`, because `<base href="/">` makes a bare `#id` lead to the start page
+- The form of an item uses the whole page (`_wide` in `ProjectPage`) for documents and for what is edited while it is read; else it
+  is beside the view. Going to another view always shows that view
+- The address holds the view, selected item, path, type, search and the versions to compare; those (`from`, `to`) are dropped when
+  another item or view is chosen. Blazor redraws a page only when a parameter changes, so read
   these as page parameters, not from `NavigationManager.Uri`
 - Every behaviour change comes with a test
 - Keep the build free of warnings (`TreatWarningsAsErrors` is on)

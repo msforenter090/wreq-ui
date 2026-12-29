@@ -48,6 +48,10 @@ public sealed class ProjectData
 
     public ItemType? TypeOf(Item item) => Workflow.Definition.ItemTypes.FirstOrDefault(t => t.Name == item.Type);
 
+    /// <summary>The Markdown fields of an item that have a text, in the order the workflow declares them.</summary>
+    public IEnumerable<ItemField> MarkdownOf(Item item) =>
+        (TypeOf(item)?.Fields ?? []).Where(f => f.Type == "markdown" && item.Text(f.Name) is not null);
+
     public IEnumerable<Link> LinksFrom(Item item) => _from[item.Id];
 
     public IEnumerable<Link> LinksTo(Item item) => _to[item.Id];

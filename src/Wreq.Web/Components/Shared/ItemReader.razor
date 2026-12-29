@@ -1,0 +1,82 @@
+@inject NavigationManager Navigation
+
+@* The key makes another item start at the top instead of where the last one was scrolled to. *@
+<main class="reader" @key="Item?.Id">
+    @if (Item is null)
+    {
+        <p class="empty">Select an item to read it.</p>
+    }
+    else
+    {
+        var contents = Contents();
+        @if (contents.Count > 1)
+        {
+            <nav class="contents" aria-label="Contents">
+                @foreach (var heading in contents)
+                {
+                    <a href="@($"{Address}#{heading.Id}")" style="padding-left: @(12 + (heading.Level * 14))px">@heading.Text</a>
+                }
+            </nav>
+        }
+        <article>
+            <div class="top-line">
+                <h1>@Item.Title</h1>
+                <a class="button close" href="@CloseLink">Close</a>
+            </div>
+            @foreach (var part in _parts)
+            {
+                @if (_parts.Count > 1)
+                {
+                    <h2 id="@part.Id">@part.Name</h2>
+                }
+                <div class="markdown">@part.Html</div>
+            }
+            @if (_parts.Count == 0)
+            {
+                <p class="empty">This item has no longer texts. Everything about it is in its details.</p>
+            }
+        </article>
+    }
+</main>
+
+@code {
+    private List<Part> _parts = [];
+
+    [Parameter, EditorRequired] public ProjectData Data { get; set; } = null!;
+
+    [Parameter] public Item? Item { get; set; }
+
+    /// <summary>The address of the view the user came from.</summary>
+    [Parameter, EditorRequired] public string CloseLink { get; set; } = "";
+
+    // The page's own address and not only "#id": a link without a path would lead to the start page, because of <base href="/">.
+    private string Address => Navigation.Uri.Split('#')[0];
+
+    protected override void OnParametersSet() => _parts = Item is null ? [] : [.. Data.MarkdownOf(Item).Select((field, i) =>
+    {
+        var id = $"part-{i + 1}";
+        var (html, headings) = MarkdownRenderer.WithHeadings(Item.Text(field.Name), id);
+        return new Part(id, ProjectData.Words(field.Name), html, headings);
+    })];
+
+    // An address that leads to a heading: when the browser looked for it, the text was not loaded yet.
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender && Navigation.Uri.Contains('#', StringComparison.Ordinal))
+        {
+            Navigation.NavigateTo(Navigation.Uri, replace: true);
+        }
+    }
+
+    // The headings of the text, below the names of the fields when there are several. The highest one in use is not indented.
+    private List<Heading> Contents()
+    {
+        var headings = _parts.SelectMany(p => _parts.Count > 1
+            ? p.Headings.Select(h => h with { Level = h.Level + 1 }).Prepend(new Heading(p.Id, 1, p.Name))
+            : p.Headings).ToList();
+        var highest = headings.Select(h => h.Level).DefaultIfEmpty(0).Min();
+        return [.. headings.Select(h => h with { Level = h.Level - highest })];
+    }
+
+    private sealed record Part(string Id, string Name, MarkupString Html, IReadOnlyList<Heading> Headings);
+}

@@ -2,7 +2,6 @@
 
 The web UI of [wreq](https://github.com/msforenter090/wreq), a requirements management platform. It is a separate program that
 only talks to the wreq API.
-Read-only so far.
 
 - **Projects:** the list of projects; a project opens on its map
 - **Map:** the workflow's item types and links on top, and below them the items grouped by path. Open a path, a requirement
@@ -12,10 +11,21 @@ Read-only so far.
 - **3D:** the whole project as a tree you can turn: the project in the middle, a branch per path, and every item under the one
   it links to. The more depends on an item, the larger its dot. Needs a browser with WebGL
 - **Items:** a path tree, search, a type filter, and a filter for items nothing links to yet
-- **Details:** the fields and links of the selected item
-- The address holds the view, the selected item and the filters, so bookmarks and the back button work
+- **Details:** the fields and links of the selected item, and its status, which can be changed right there
+- **Review:** the items that changed since the links to them were reviewed, with what is different. Each link that still fits is
+  confirmed with "Still valid"; the item it comes from can be edited beside the change
+- **History:** the versions of an item, with what changed between any two of them, or one old version in full
+- **Reading:** "Read" opens the Markdown texts of an item in full width, with a table of contents
+- **Creating and editing:** a form with the fields the project's workflow declares, with a preview for Markdown. In full width the
+  preview is beside the text and follows while typing; documents open that way. A new item
+  can be started from the one it belongs to ("Add acceptance criterion"), and is stored together with its link. Links between
+  existing items can be added and removed
+- **Nothing gets lost:** what the API refuses is explained at the field, and unsaved text is not dropped without asking. If
+  the item was changed elsewhere in the meantime, both texts are shown before anything is replaced
+- **Light and dark:** follows the computer until you choose with the button at the top right; the choice is kept in the browser
+- The address holds the view, the selected item, the versions to compare and the filters, so bookmarks and the back button work
 
-Next: creating and editing items, then reviewing suspect links and version history.
+Items cannot be deleted yet; set the status to `obsolete` if the workflow has it.
 
 ## Running it
 
