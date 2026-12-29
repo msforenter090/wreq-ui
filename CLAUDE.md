@@ -4,8 +4,8 @@ The web UI of wreq (requirements management). A separate program that only talks
 repository (https://github.com/msforenter090/wreq). See `README.md` for what it does and how to run it.
 
 ## Scope
-- Done: project list, map, 3D view and item list of a project with search, a details panel, creating and editing items, status
-  changes, adding and removing links
+- Done: project list, map, 3D view and item list of a project with search, a details panel, a reading view for longer texts,
+  creating and editing items with a live Markdown preview, status changes, adding and removing links
 - Next: reviewing suspect links, and version history
 - Not possible yet: deleting items (the API cannot), creating projects, uploading workflows
 - Later: login, access for clients, baselines
@@ -19,7 +19,8 @@ repository (https://github.com/msforenter090/wreq). See `README.md` for what it 
   pages share, `Map/MapLayout.cs` the positions of the map (plain C#, no Blazor), `Graph/GraphData.cs` what the 3D view draws,
   `Editing/ItemDraft.cs` what is typed into the form of an item (plain C#), `Components/` the pages
 - The only JavaScript is `Components/Shared/GraphView.razor.js`, which draws the 3D view, `wwwroot/theme.js`, which switches
-  between light and dark, and `wwwroot/reconnect.js` for the box shown when the server stops (in `App.razor`). `wwwroot/lib` has unchanged copies of the
+  between light and dark, `wwwroot/reconnect.js` for the box shown when the server stops (in `App.razor`), and
+  `wwwroot/preview.js`, which scrolls the preview along with the text beside it. `wwwroot/lib` has unchanged copies of the
   libraries it needs: never edit them, and update both the files and the versions in `README.md`
 - `tests/Web` (project `Wreq.Web.Tests`): map layout, API client and Markdown unit tests, and page tests (bUnit) with `IWreqApi`
   mocked (`PageTests` for reading, `EditingTests` for writing). Page tests render `Routes`, so that navigation goes through the router as in the browser
@@ -55,7 +56,11 @@ repository (https://github.com/msforenter090/wreq). See `README.md` for what it 
 - An input's text reaches the server in one message, so `MaximumReceiveMessageSize` in `Program.cs` limits the length of a field
 - Colors are variables at the top of `wwwroot/app.css`, each with a light and a dark value (`light-dark()`). Use those, and look at
   both themes after a change. `--blue` is a background for white text, `--link` is for blue text and lines. The 3D view is always dark
-- Show item text through `MarkdownRenderer` only: it drops raw HTML, images and unsafe links
+- Show item text through `MarkdownRenderer` only: it drops raw HTML, images and unsafe links. Its headings get numbered ids, never
+  ids made from their text, which could clash with ids of the page
+- A link to a heading needs the whole address before the `#`, because `<base href="/">` makes a bare `#id` lead to the start page
+- The form of an item uses the whole page (`_wide` in `ProjectPage`) for documents and for what is edited while it is read; else it
+  is beside the view. Going to another view always shows that view
 - The address holds the view, selected item, path, type and search. Blazor redraws a page only when a parameter changes, so read
   these as page parameters, not from `NavigationManager.Uri`
 - Every behaviour change comes with a test

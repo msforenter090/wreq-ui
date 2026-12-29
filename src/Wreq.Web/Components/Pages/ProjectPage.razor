@@ -7,9 +7,9 @@
     <a class="brand" href="/">wreq</a>
     <span class="project">@Key</span>
     <nav aria-label="Views">
-        <a href="@ViewLink("")" aria-current="@(View is null ? "page" : null)">Map</a>
-        <a href="@ViewLink("/items")" aria-current="@(View == "items" ? "page" : null)">Items</a>
-        <a href="@ViewLink("/3d")" aria-current="@(View == "3d" ? "page" : null)">3D</a>
+        <a href="@ViewLink(null)" aria-current="@(View is null ? "page" : null)">Map</a>
+        <a href="@ViewLink("items")" aria-current="@(View == "items" ? "page" : null)">Items</a>
+        <a href="@ViewLink("3d")" aria-current="@(View == "3d" ? "page" : null)">3D</a>
     </nav>
     <input id="search" type="search" aria-label="Search titles and text" placeholder="Search titles and text"
            @bind="_search" @bind:event="oninput" @onchange="KeepSearch">
@@ -29,7 +29,15 @@ else if (_data is null)
 else
 {
     <div class="split">
-        @if (View == "items")
+        @if (_draft is not null && _wide)
+        {
+            @* The form below has the whole page. *@
+        }
+        else if (View == "read")
+        {
+            <ItemReader Data="_data" Item="Selected" CloseLink="@ViewLink(_viewBefore)" />
+        }
+        else if (View == "items")
         {
             <ItemList Data="_data" Search="@_search" Selected="Selected?.Id" Path="@Path" PathChanged="p => Go(nameof(Path), p)"
                       Type="@Type" TypeChanged="t => Go(nameof(Type), t)" OnSelect="Select" />
@@ -44,11 +52,12 @@ else
         }
         @if (_draft is not null)
         {
-            <ItemForm Data="_data" Draft="_draft" OnSaved="ShowSavedAsync" OnClose="() => _draft = null" />
+            <ItemForm Data="_data" Draft="_draft" @bind-Wide="_wide" OnSaved="ShowSavedAsync" OnClose="() => _draft = null" />
         }
         else
         {
-            <ItemPanel @key="Selected?.Id" Data="_data" Item="Selected" OnSelect="Select" OnEdit="StartEdit" OnAdd="StartLinked" OnChanged="LoadAsync" />
+            <ItemPanel @key="Selected?.Id" Data="_data" Item="Selected" Reading="@(View == "read")" ReadLink="@ViewLink("read")"
+                       OnSelect="Select" OnEdit="StartEdit" OnAdd="StartLinked" OnChanged="LoadAsync" />
         }
     </div>
 }
@@ -67,6 +76,11 @@ else
     // The open form, if any, and the project and selected item it was opened on. Kept here, so that switching views keeps the text.
     private ItemDraft? _draft;
     private (string Key, Guid? Item) _draftPlace;
+    private bool _wide;
+
+    // The view that is shown, and the one to go back to after reading.
+    private string? _view;
+    private string? _viewBefore;
 
     [Parameter] public string Key { get; set; } = "";
 
@@ -89,6 +103,13 @@ else
         if (Query != _searchInAddress)
         {
             _searchInAddress = _search = Query;
+        }
+
+        if (_view != View)
+        {
+            _viewBefore = _view == "read" ? _viewBefore : _view;
+            _view = View;
+            _wide = false; // the user wants to see the other view, not only the form
         }
 
         if (_loadedKey != Key)
@@ -154,7 +175,9 @@ else
 
     private void StartEdit() => Open(ItemDraft.Edit(_data!.TypeOf(Selected!)!, Selected!));
 
-    private void Open(ItemDraft draft) => (_draft, _draftPlace) = (draft, (Key, ItemId));
+    // A document is long, and so is what the user is reading: those are edited in full width.
+    private void Open(ItemDraft draft) =>
+        (_draft, _draftPlace, _wide) = (draft, (Key, ItemId), View == "read" || draft.Type.Kind == "document");
 
     private async Task ShowSavedAsync(Guid item)
     {
@@ -173,11 +196,24 @@ else
     private void KeepSearch()
     {
         _searchInAddress = string.IsNullOrWhiteSpace(_search) ? null : _search;
-        Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("q", _searchInAddress), replace: true);
+        if (View == "read" && _searchInAddress is not null)
+        {
+            // The text of one item has no matches to show, the list does.
+            Navigation.NavigateTo(With("q", _searchInAddress, Navigation.ToAbsoluteUri(ViewLink("items")).AbsoluteUri));
+            return;
+        }
+
+        Navigation.NavigateTo(With("q", _searchInAddress), replace: true);
     }
 
     private void Go(string parameter, string? value) =>
-        Navigation.NavigateTo(Navigation.GetUriWithQueryParameter(parameter.ToLowerInvariant(), string.IsNullOrEmpty(value) ? null : value));
+        Navigation.NavigateTo(With(parameter.ToLowerInvariant(), string.IsNullOrEmpty(value) ? null : value));
 
-    private string ViewLink(string view) => $"/projects/{Uri.EscapeDataString(Key)}{view}{new Uri(Navigation.Uri).Query}";
+    // Without the heading the address may lead to: it belongs to the item that was read.
+    private string With(string parameter, string? value, string? address = null) =>
+        Navigation.GetUriWithQueryParameters((address ?? Navigation.Uri).Split('#')[0], new Dictionary<string, object?> { [parameter] = value });
+
+    /// <param name="view">Null for the map.</param>
+    private string ViewLink(string? view) =>
+        $"/projects/{Uri.EscapeDataString(Key)}{(view is null ? "" : "/" + view)}{new Uri(Navigation.Uri).Query}";
 }

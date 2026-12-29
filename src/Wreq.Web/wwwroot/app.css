@@ -22,6 +22,8 @@ button:disabled { opacity: .5; cursor: default; }
 .button { min-height: 40px; padding: 0 16px; border: 1px solid var(--control); border-radius: 6px; background: var(--surface); font-weight: 600; }
 .primary { border-color: var(--blue); background: var(--blue); color: #fff; }
 .danger { border-color: var(--bad); color: var(--bad); }
+a.button { display: inline-flex; align-items: center; color: inherit; text-decoration: none; }
+a.primary { color: #fff; }
 .square { width: 40px; padding: 0; text-align: center; font-size: 18px; }
 .link { min-height: 40px; padding: 0 8px; color: var(--link); font-weight: 600; }
 .empty { padding: 28px 16px; color: var(--muted); }
@@ -122,18 +124,45 @@ marker.suspect { fill: var(--bad); }
 .row strong { display: block; font-weight: 600; }
 .row .what span { color: var(--muted); font-size: 13px; }
 
+.reader { flex: 1; display: flex; align-items: flex-start; justify-content: center; overflow: auto; }
+.contents { position: sticky; top: 0; flex: 0 1 250px; max-height: 100%; overflow: auto; padding: 28px 0 28px 8px; }
+.contents a { display: block; padding: 6px 12px; border-radius: 4px; color: var(--muted); font-size: 13px; line-height: 1.35; text-decoration: none; overflow-wrap: anywhere; }
+.contents a:hover { background: var(--hover); color: var(--ink); }
+.reader article { flex: 0 1 780px; padding: 28px 32px 80px; }
+.reader h1 { font-size: 28px; line-height: 1.2; }
+.reader article > h2 { margin: 30px 0 8px; padding-bottom: 6px; border-bottom: 1px solid var(--line); font-size: 21px; }
+.reader .top-line { margin-bottom: 18px; }
+
 .panel { flex: 0 0 min(400px, 34vw); overflow: auto; padding: 18px 20px 32px; border-left: 1px solid var(--line); overflow-wrap: anywhere; }
 .panel .empty { padding: 0; }
 .panel h2 { margin: 10px 0 4px; font-size: 22px; line-height: 1.2; }
+.editing > .top-line h2 { margin-top: 4px; }
 .panel h3 { margin: 18px 0 4px; font-size: 13px; color: var(--muted); }
 .panel .kind, .panel .facts { color: var(--muted); font-size: 13px; }
 .panel .badge { padding: 2px 8px; border: 1px solid var(--blue); border-radius: 4px; }
 .panel .badge.later { border-color: var(--link); color: var(--link); }
 .panel > .bad { margin-top: 18px; }
-.markdown { font-size: 15px; }
+.markdown { font-size: 15px; overflow-wrap: break-word; }
 .markdown > * { margin: 0 0 10px; }
+.markdown h1, .markdown h2, .markdown h3, .markdown h4, .markdown h5, .markdown h6 { margin: 18px 0 6px; color: inherit; font-size: 15px; line-height: 1.3; }
+.markdown h1 { font-size: 19px; }
+.markdown h2 { font-size: 17px; }
+.markdown > :first-child { margin-top: 0; }
+.markdown ul, .markdown ol { padding-left: 24px; }
+.markdown li { margin: 3px 0; }
 .markdown pre, .markdown table { display: block; overflow-x: auto; }
+.markdown pre { padding: 10px 12px; border-radius: 6px; background: var(--ground); line-height: 1.4; }
 .markdown code { padding: 1px 4px; border-radius: 3px; background: var(--ground); font-size: 13px; }
+.markdown pre code { padding: 0; background: none; }
+.markdown table { border-collapse: collapse; }
+.markdown th, .markdown td { min-width: 70px; padding: 6px 10px; border: 1px solid var(--line); text-align: left; vertical-align: top; }
+.markdown th { background: var(--ground); }
+.markdown blockquote { padding: 2px 0 2px 14px; border-left: 3px solid var(--line); color: var(--muted); }
+.reader .markdown { font-size: 16px; line-height: 1.6; }
+.reader .markdown h1 { font-size: 24px; }
+.reader .markdown h2 { margin-top: 28px; font-size: 20px; }
+.reader .markdown h3 { margin-top: 22px; font-size: 17px; }
+.reader .markdown > :first-child { margin-top: 0; }
 .linked { display: flex; flex-wrap: wrap; align-items: center; border-bottom: 1px solid var(--soft); }
 .linked .open { flex: 1 1 200px; min-height: 40px; padding: 9px 0; }
 .linked .open > span:first-child { color: var(--link); font-weight: 500; }
@@ -141,8 +170,8 @@ marker.suspect { fill: var(--bad); }
 .linked .remove { height: 40px; color: var(--muted); }
 .confirm { display: flex; flex: 1 0 100%; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px 0 12px; }
 .confirm p { flex: 1 0 100%; }
-.controls { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; }
-.controls label { display: flex; align-items: center; gap: 8px; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
+.controls label { margin-right: auto; display: flex; align-items: center; gap: 8px; }
 .controls select, .field select, .field input, .picker input, textarea { min-height: 40px; padding: 0 10px; border: 1px solid var(--edge); border-radius: 6px; background: var(--surface); }
 .add { display: flex; flex-wrap: wrap; gap: 8px; margin: 22px 0 12px; }
 .panel > .picker { min-height: 380px; }
@@ -153,6 +182,17 @@ marker.suspect { fill: var(--bad); }
 .picker p { padding: 8px 10px; }
 
 .editing { flex-basis: min(600px, 50vw); padding-bottom: 0; }
+.top-line { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.editing.wide { flex: 1; border-left: 0; }
+.wide fieldset { display: flex; flex-wrap: wrap; column-gap: 20px; }
+.wide .field { flex: 1 1 100%; }
+.wide .field.short { flex: 1 1 200px; }
+.editing > .top-line .link { flex: none; }
+.editing > .top-line .link[aria-pressed=true] { border-radius: 4px; background: var(--pale); }
+.beside { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; height: 300px; }
+.beside.tall { height: max(320px, calc(100vh - 410px)); }
+.beside textarea { height: 100%; max-height: none; resize: none; field-sizing: fixed; }
+.beside .preview { overflow: auto; }
 .editing fieldset { margin: 0; padding: 0; border: 0; }
 .field { margin-top: 16px; }
 .field .label, .field > label { display: flex; align-items: center; justify-content: space-between; min-height: 28px; font-weight: 600; }
@@ -180,7 +220,12 @@ textarea { min-height: 96px; max-height: 60vh; padding: 9px 10px; line-height: 1
 @media (max-width: 900px) {
     .split { flex-direction: column; height: auto; }
     .canvas, .stage { height: 70vh; flex: none; }
-    .tree, .list, .panel { flex: none; overflow: visible; }
+    .tree, .list, .panel, .reader { flex: none; overflow: visible; }
+    .reader { flex-direction: column; align-items: stretch; }
+    .contents { position: static; flex: none; padding: 16px 8px 0; }
+    .reader article { flex: none; padding: 20px 20px 32px; }
+    .beside, .beside.tall { grid-template-columns: minmax(0, 1fr); height: auto; }
+    .beside textarea { height: 300px; }
     .panel { border-left: 0; border-top: 2px solid var(--ink); }
 }
 

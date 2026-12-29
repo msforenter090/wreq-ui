@@ -76,6 +76,60 @@ public class EditingTests : BunitContext
     }
 
     [Fact]
+    public void A_document_is_written_in_full_width_beside_a_live_preview()
+    {
+        var plan = Item("testPlan", "Test plan", "~/docs", ("content", "Find faults."));
+        Store(_requirement, plan);
+
+        var page = OpenForm(plan);
+
+        Assert.Empty(page.FindAll(".list")); // the form has the whole page
+        Assert.Empty(page.FindAll(".editing .label .link")); // and needs no button to switch to the preview
+        page.Find("#field-content").Input("## Costs\n\n<script>alert(1)</script>");
+        Assert.Equal("Costs", page.Find(".beside .preview h2").TextContent);
+        Assert.Empty(page.FindAll(".preview script"));
+    }
+
+    [Fact]
+    public void The_form_can_be_made_wide_and_narrow_without_losing_text()
+    {
+        var page = OpenForm(_requirement);
+        Assert.NotEmpty(page.FindAll(".list"));
+        page.Find("#field-title").Input("My title");
+
+        Button(page, "Full width").Click();
+        Assert.Empty(page.FindAll(".list"));
+        Assert.Equal("My title", page.Find("#field-title").GetAttribute("value"));
+        page.Find("#field-text").Input("My text");
+
+        Button(page, "Full width").Click();
+        Assert.NotEmpty(page.FindAll(".list"));
+        Assert.Equal(("My title", "My text"), (page.Find("#field-title").GetAttribute("value"), page.Find("#field-text").GetAttribute("value")));
+
+        Button(page, "Full width").Click();
+        Navigation.NavigateTo($"/projects/WREQ?item={_requirement.Id}"); // the user wants to see the map now
+        Assert.NotEmpty(page.FindAll(".sheet"));
+        Assert.Equal("My title", page.Find("#field-title").GetAttribute("value"));
+    }
+
+    [Fact]
+    public void What_is_edited_while_reading_is_wide_and_can_be_read_again_afterwards()
+    {
+        var page = Open($"/projects/WREQ/read?item={_requirement.Id}");
+        page.Find(".edit").Click();
+        Assert.NotEmpty(page.FindAll(".beside"));
+        Assert.Empty(page.FindAll(".reader"));
+
+        page.Find("#field-text").Input("New **text**");
+        var saved = _requirement with { Revision = 4, Fields = Fields(("title", "Search items"), ("text", "New **text**")) };
+        _api.UpdateItemAsync("WREQ", _requirement.Id, Arg.Any<ItemChange>(), Arg.Any<CancellationToken>()).Returns(saved);
+        Store(saved, _other, _criterion);
+        Button(page, "Save").Click();
+
+        Assert.Equal("text", page.Find(".reader .markdown strong").TextContent);
+    }
+
+    [Fact]
     public async Task Refused_values_are_shown_at_their_field_and_the_text_stays()
     {
         _api.UpdateItemAsync("WREQ", _requirement.Id, Arg.Any<ItemChange>(), Arg.Any<CancellationToken>()).ThrowsAsync(

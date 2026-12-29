@@ -21,6 +21,10 @@
                 </select>
             </label>
             <button type="button" class="button edit" @onclick="OnEdit" disabled="@_busy">Edit</button>
+            @if (!Reading && Data.MarkdownOf(Item).Any())
+            {
+                <a class="button read @(Data.TypeOf(Item)!.Kind == "document" ? "primary" : "")" href="@ReadLink">Read</a>
+            }
         </div>
         @if (_error is not null)
         {
@@ -107,6 +111,12 @@
 
     [Parameter] public EventCallback OnEdit { get; set; }
 
+    /// <summary>The address where the texts of the item can be read in full width.</summary>
+    [Parameter] public string? ReadLink { get; set; }
+
+    /// <summary>True while the texts are shown in full width: then they are left out here.</summary>
+    [Parameter] public bool Reading { get; set; }
+
     /// <summary>The user wants to create an item that links to this one.</summary>
     [Parameter] public EventCallback<LinkType> OnAdd { get; set; }
 
@@ -167,7 +177,7 @@
 
     // The fields in the order the workflow declares them; the title is the heading, and fields without a value are left out.
     private IEnumerable<(ItemField Field, string Value)> Fields() =>
-        (Data.TypeOf(Item!)?.Fields ?? []).Where(f => f.Name != "title").Select(f => (f, Item!.Text(f.Name)!)).Where(f => f.Item2 is not null);
+        (Data.TypeOf(Item!)?.Fields ?? []).Where(f => f.Name != "title" && !(Reading && f.Type == "markdown")).Select(f => (f, Item!.Text(f.Name)!)).Where(f => f.Item2 is not null);
 
     private IEnumerable<IGrouping<string, (Link Link, Item Other)>> Links() =>
         Data.LinksTo(Item!).Select(l => (LinkWords.Incoming(l), l, Data.Find(l.From.Id)!))

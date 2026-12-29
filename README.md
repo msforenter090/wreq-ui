@@ -12,7 +12,9 @@ only talks to the wreq API.
   it links to. The more depends on an item, the larger its dot. Needs a browser with WebGL
 - **Items:** a path tree, search, a type filter, and a filter for items nothing links to yet
 - **Details:** the fields and links of the selected item, and its status, which can be changed right there
-- **Creating and editing:** a form with the fields the project's workflow declares, with a preview for Markdown. A new item
+- **Reading:** "Read" opens the Markdown texts of an item in full width, with a table of contents
+- **Creating and editing:** a form with the fields the project's workflow declares, with a preview for Markdown. In full width the
+  preview is beside the text and follows while typing; documents open that way. A new item
   can be started from the one it belongs to ("Add acceptance criterion"), and is stored together with its link. Links between
   existing items can be added and removed
 - **Nothing gets lost:** what the API refuses is explained at the field, and unsaved text is not dropped without asking. If

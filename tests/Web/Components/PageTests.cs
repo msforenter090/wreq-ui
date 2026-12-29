@@ -28,6 +28,9 @@ public class PageTests : BunitContext
         _api.GetLinksAsync("WREQ", Arg.Any<CancellationToken>()).Returns([Link("verifies", _criterion, _requirement, suspect: true)]);
     }
 
+    // A document, with headings in its text.
+    private readonly Item _plan = Item("testPlan", "Test plan", "~/docs", ("content", "# Goals\n\nFind faults.\n\n## Status\n\n<b>Early</b>"));
+
     private NavigationManager Navigation => Services.GetRequiredService<NavigationManager>();
 
     [Fact]
@@ -218,6 +221,104 @@ public class PageTests : BunitContext
     }
 
     // Through the router, so that navigation inside the page behaves as in the browser.
+    [Fact]
+    public void A_document_is_read_in_place_of_the_view_with_its_details_beside_it()
+    {
+        Store(_plan);
+        var page = Open($"/projects/WREQ/items?path=~/docs&item={_plan.Id}");
+        Assert.Contains("Find faults.", page.Find(".panel .markdown").TextContent, StringComparison.Ordinal);
+
+        Follow(page, ".panel .read");
+
+        Assert.StartsWith("http://localhost/projects/WREQ/read?", Navigation.Uri, StringComparison.Ordinal);
+        Assert.Empty(page.FindAll(".row"));
+        Assert.Equal("Test plan", page.Find(".reader h1").TextContent);
+        Assert.Contains("&lt;b&gt;Early&lt;/b&gt;", page.Find(".reader .markdown").InnerHtml, StringComparison.Ordinal);
+        Assert.NotEmpty(page.FindAll(".panel #status"));
+        Assert.Empty(page.FindAll(".panel .markdown, .panel .read")); // the text is not there twice
+
+        Follow(page, ".reader .close");
+
+        Assert.Equal($"http://localhost/projects/WREQ/items?path=~/docs&item={_plan.Id}", Navigation.Uri);
+        Assert.Single(page.FindAll(".row"));
+    }
+
+    [Fact]
+    public void The_contents_of_a_document_lead_to_its_headings()
+    {
+        Store(_plan);
+        var page = Open($"/projects/WREQ/read?item={_plan.Id}");
+
+        var links = page.FindAll(".contents a");
+        Assert.Equal(["Goals", "Status"], links.Select(l => l.TextContent));
+        Assert.All(links, link =>
+        {
+            var parts = link.GetAttribute("href")!.Split('#');
+            Assert.Equal(Navigation.Uri, parts[0]); // not only "#id", which would lead to the start page
+            Assert.Equal(link.TextContent, page.Find($"#{parts[1]}").TextContent);
+        });
+        Assert.EndsWith("/projects/WREQ?item=" + _plan.Id, page.Find(".reader .close").GetAttribute("href"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_item_with_several_texts_shows_each_under_the_name_of_its_field()
+    {
+        var workflow = Workflow with
+        {
+            Definition = Workflow.Definition with
+            {
+                ItemTypes = [Type("decision", "ADR", Field("title", "string", true), Field("context", "markdown"), Field("decision", "markdown"), Field("consequences", "markdown"))],
+                LinkTypes = [],
+            },
+        };
+        _api.GetWorkflowAsync("WREQ", Arg.Any<CancellationToken>()).Returns(workflow);
+        var decision = Item("decision", "Use Blazor", "~/a", ("context", "## Before\n\nNothing"), ("decision", "Blazor"));
+        Store(decision);
+
+        var page = Open($"/projects/WREQ/read?item={decision.Id}");
+
+        Assert.Equal(["Context", "Decision"], page.FindAll(".reader article > h2").Select(h => h.TextContent)); // the empty one is left out
+        Assert.Equal(["Context", "Before", "Decision"], page.FindAll(".contents a").Select(l => l.TextContent));
+    }
+
+    [Fact]
+    public void The_reading_view_keeps_working_when_something_else_is_selected()
+    {
+        Store(_requirement, _uncovered, _criterion);
+        var page = Open($"/projects/WREQ/read?item={_requirement.Id}#part-1-2");
+        page.Find(".panel .linked .open").Click();
+        Assert.EndsWith($"/read?item={_criterion.Id}", Navigation.Uri, StringComparison.Ordinal); // without the heading of the other one
+        Assert.Equal("By path", page.Find(".reader h1").TextContent);
+
+        Navigation.NavigateTo($"/projects/WREQ/read?item={_uncovered.Id}");
+        Assert.Contains("no longer texts", page.Find(".reader").TextContent, StringComparison.Ordinal);
+        Navigation.NavigateTo("/projects/WREQ/read");
+        Assert.Contains("Select an item", page.Find(".reader").TextContent, StringComparison.Ordinal);
+
+        Assert.Empty(Open($"/projects/WREQ?item={_uncovered.Id}").FindAll(".panel .read")); // nothing to read
+    }
+
+    [Fact]
+    public void Searching_while_reading_leads_to_the_list()
+    {
+        Store(_plan, _requirement);
+        var page = Open($"/projects/WREQ/read?item={_plan.Id}");
+
+        page.Find("#search").Input("kind");
+        page.Find("#search").Change("kind");
+
+        Assert.Equal($"http://localhost/projects/WREQ/items?item={_plan.Id}&q=kind", Navigation.Uri);
+        Assert.Equal(["Search items"], page.FindAll(".row strong").Select(e => e.TextContent));
+    }
+
+    private void Store(params Item[] items)
+    {
+        _api.GetItemsAsync("WREQ", Arg.Any<CancellationToken>()).Returns(items);
+    }
+
+    // What the browser does when a link is clicked.
+    private void Follow(IRenderedComponent<Routes> page, string link) => Navigation.NavigateTo(page.Find(link).GetAttribute("href")!);
+
     private IRenderedComponent<Routes> Open(string address)
     {
         Navigation.NavigateTo(address);

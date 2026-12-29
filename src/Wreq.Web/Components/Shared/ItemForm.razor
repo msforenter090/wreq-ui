@@ -4,8 +4,11 @@
 @inject NavigationManager Navigation
 
 <NavigationLock ConfirmExternalNavigation="Draft.IsChanged" OnBeforeInternalNavigation="BeforeLeaving" />
-<aside class="panel editing" aria-label="@Heading">
-    <h2>@Heading</h2>
+<aside class="panel editing @(Wide ? "wide" : "")" aria-label="@Heading">
+    <div class="top-line">
+        <h2>@Heading</h2>
+        <button type="button" class="link" aria-pressed="@(Wide ? "true" : "false")" @onclick="() => WideChanged.InvokeAsync(!Wide)">Full width</button>
+    </div>
     @if (Draft.IsConflict)
     {
         <div class="notice" role="alert">
@@ -52,16 +55,22 @@
         {
             var (id, key) = ($"field-{field.Name}", $"fields.{field.Name}");
             var describedBy = Messages(key).Any() ? $"{id}-errors" : null;
-            <div class="field" @key="(Draft.Type.Name, field.Name)">
+            <div class="field @(field.Type is "enum" or "integer" ? "short" : "")" @key="(Draft.Type.Name, field.Name)">
                 <div class="label">
                     <label for="@id">@ProjectData.Words(field.Name)@(field.Required ? " (required)" : "")</label>
-                    @if (field.Type == "markdown")
+                    @if (field.Type == "markdown" && !Wide)
                     {
                         <button type="button" class="link" aria-pressed="@(_previews.Contains(field.Name) ? "true" : "false")" @onclick="() => TogglePreview(field.Name)">Preview</button>
                     }
                 </div>
                 @switch (field.Type)
                 {
+                    case "markdown" when Wide:
+                        <div class="beside @(Draft.Type.Fields.Count(f => f.Type == "markdown") == 1 ? "tall" : "")">
+                            <textarea id="@id" @bind="Draft[field.Name]" @bind:event="oninput" aria-describedby="@describedBy"></textarea>
+                            <div class="markdown preview" role="region" aria-label="@($"Preview of {ProjectData.Words(field.Name)}")" tabindex="0">@MarkdownRenderer.ToHtml(Draft[field.Name])</div>
+                        </div>
+                        break;
                     case "markdown" when _previews.Contains(field.Name):
                         <div class="markdown preview">@MarkdownRenderer.ToHtml(Draft[field.Name])</div>
                         break;
@@ -149,6 +158,11 @@
 
     /// <summary>What has been typed. The page keeps it, so it survives when this form is drawn anew.</summary>
     [Parameter, EditorRequired] public ItemDraft Draft { get; set; } = null!;
+
+    /// <summary>Uses the whole page, with a live preview beside each Markdown field, instead of a part beside the view.</summary>
+    [Parameter] public bool Wide { get; set; }
+
+    [Parameter] public EventCallback<bool> WideChanged { get; set; }
 
     /// <summary>The id of the item that was created or changed.</summary>
     [Parameter] public EventCallback<Guid> OnSaved { get; set; }
