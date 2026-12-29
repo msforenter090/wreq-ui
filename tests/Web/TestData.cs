@@ -3,7 +3,7 @@ using Wreq.Web.Api;
 
 namespace Wreq.Web.Tests;
 
-/// <summary>A small project on a workflow like <c>examples/workflow.yaml</c>: test → criterion → requirement, and a document type.</summary>
+/// <summary>A small project on a workflow like <c>examples/wreq/workflow.yaml</c> of wreq: test → criterion → requirement, and a document type.</summary>
 internal static class TestData
 {
     private static readonly string[] Statuses = ["draft", "approved", "obsolete"];
