@@ -17,6 +17,7 @@ only talks to the wreq API.
   existing items can be added and removed
 - **Nothing gets lost:** what the API refuses is explained at the field, and unsaved text is not dropped without asking. If
   the item was changed elsewhere in the meantime, both texts are shown before anything is replaced
+- **Light and dark:** follows the computer until you choose with the button at the top right; the choice is kept in the browser
 - The address holds the view, the selected item and the filters, so bookmarks and the back button work
 
 Next: reviewing suspect links, and version history. Items cannot be deleted yet; set the status to `obsolete` if the workflow has it.

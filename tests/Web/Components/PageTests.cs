@@ -39,6 +39,15 @@ public class PageTests : BunitContext
         await _api.Received(1).GetProjectsAsync(Arg.Any<CancellationToken>());
     }
 
+    [Theory]
+    [InlineData("/")]
+    [InlineData("/projects/WREQ")]
+    [InlineData("/not-found")]
+    public void Every_page_can_switch_between_light_and_dark(string address)
+    {
+        Assert.Single(Open(address).FindAll(".top button[data-toggle-theme]"));
+    }
+
     [Fact]
     public void A_failed_request_can_be_tried_again()
     {

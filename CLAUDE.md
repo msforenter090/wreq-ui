@@ -18,7 +18,8 @@ repository (https://github.com/msforenter090/wreq). See `README.md` for what it 
 - `src/Wreq.Web`: `Api/` has the client (`IWreqApi`) and its own models of the API's responses, `ProjectData` the lookups the
   pages share, `Map/MapLayout.cs` the positions of the map (plain C#, no Blazor), `Graph/GraphData.cs` what the 3D view draws,
   `Editing/ItemDraft.cs` what is typed into the form of an item (plain C#), `Components/` the pages
-- The only JavaScript is `Components/Shared/GraphView.razor.js`, which draws the 3D view. `wwwroot/lib` has unchanged copies of the
+- The only JavaScript is `Components/Shared/GraphView.razor.js`, which draws the 3D view, `wwwroot/theme.js`, which switches
+  between light and dark, and `wwwroot/reconnect.js` for the box shown when the server stops (in `App.razor`). `wwwroot/lib` has unchanged copies of the
   libraries it needs: never edit them, and update both the files and the versions in `README.md`
 - `tests/Web` (project `Wreq.Web.Tests`): map layout, API client and Markdown unit tests, and page tests (bUnit) with `IWreqApi`
   mocked (`PageTests` for reading, `EditingTests` for writing). Page tests render `Routes`, so that navigation goes through the router as in the browser
@@ -52,6 +53,8 @@ repository (https://github.com/msforenter090/wreq). See `README.md` for what it 
 - Bind inputs with `@bind` (and `@bind:event="oninput"`), never with `value` and `@oninput`: without `@bind`, a late answer from
   the server overwrites letters typed in the meantime. Tests cannot see this
 - An input's text reaches the server in one message, so `MaximumReceiveMessageSize` in `Program.cs` limits the length of a field
+- Colors are variables at the top of `wwwroot/app.css`, each with a light and a dark value (`light-dark()`). Use those, and look at
+  both themes after a change. `--blue` is a background for white text, `--link` is for blue text and lines. The 3D view is always dark
 - Show item text through `MarkdownRenderer` only: it drops raw HTML, images and unsafe links
 - The address holds the view, selected item, path, type and search. Blazor redraws a page only when a parameter changes, so read
   these as page parameters, not from `NavigationManager.Uri`
