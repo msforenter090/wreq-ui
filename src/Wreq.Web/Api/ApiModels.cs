@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace Wreq.Web.Api;
 
-// What the UI reads from the API. The UI only knows the API, not the backend's own types; keys it does not use are left out.
+// What the UI reads from the API and sends to it. The UI only knows the API, not the backend's own types; keys it does not use are left out.
 public sealed record Project(string Key, string Name, WorkflowReference Workflow, DateTime CreatedAtUtc);
 
 public sealed record WorkflowReference(string Name, int Version);
@@ -11,20 +11,29 @@ public sealed record ProjectWorkflow(string Name, int Version, WorkflowDefinitio
 
 public sealed record WorkflowDefinition(IReadOnlyList<ItemType> ItemTypes, IReadOnlyList<LinkType> LinkTypes);
 
-public sealed record ItemType(string Name, string Prefix, string Kind, IReadOnlyList<ItemField> Fields);
+public sealed record ItemType(
+    string Name,
+    string Prefix,
+    string Kind,
+    IReadOnlyList<ItemField> Fields,
+    IReadOnlyList<string> Statuses,
+    string InitialStatus);
 
 /// <param name="Type"><c>string</c>, <c>markdown</c>, <c>enum</c> or <c>integer</c>.</param>
-public sealed record ItemField(string Name, string Type);
+/// <param name="Values">The choices of an enum; empty for other types.</param>
+public sealed record ItemField(string Name, string Type, bool Required, IReadOnlyList<string> Values, long? Min, long? Max);
 
-public sealed record LinkType(string Name, string From, string To, bool Required);
+public sealed record LinkType(string Name, string From, string To, bool Required, bool SuspectOnChange);
 
 /// <param name="Path">Starts with <c>~</c>, e.g. <c>~/requirements/functional</c>.</param>
+/// <param name="Revision">Goes up with every change. A change must say which revision it is based on.</param>
 /// <param name="Fields">Strings and whole numbers; fields without a value are missing.</param>
 public sealed record Item(
     Guid Id,
     string Type,
     string Path,
     int Version,
+    int Revision,
     string Status,
     IReadOnlyDictionary<string, JsonElement> Fields,
     DateTime UpdatedAtUtc)
@@ -39,3 +48,19 @@ public sealed record LinkEnd(Guid Id, string Type, int Version);
 
 /// <param name="ReviewedVersion">The version of the target the link was last checked against.</param>
 public sealed record Link(Guid Id, string Type, LinkEnd From, LinkEnd To, bool Suspect, int ReviewedVersion);
+
+/// <param name="Fields">Strings and whole numbers by field name; empty fields are left out.</param>
+/// <param name="Links">The items the new one links to, by link type.</param>
+public sealed record NewItem(
+    string Type,
+    string Path,
+    IReadOnlyDictionary<string, object> Fields,
+    IReadOnlyDictionary<string, IReadOnlyList<Guid>> Links);
+
+/// <param name="Revision">The revision the change is based on.</param>
+/// <param name="Fields">All fields of the item: the API clears those left out.</param>
+public sealed record ItemChange(int Revision, string Path, IReadOnlyDictionary<string, object> Fields);
+
+public sealed record StatusChange(int Revision, string Status);
+
+public sealed record NewLink(string Type, Guid From, Guid To);

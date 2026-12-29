@@ -12,7 +12,8 @@
         <a href="@ViewLink("/3d")" aria-current="@(View == "3d" ? "page" : null)">3D</a>
     </nav>
     <input id="search" type="search" aria-label="Search titles and text" placeholder="Search titles and text"
-           value="@_search" @oninput="e => _search = e.Value?.ToString()" @onchange="KeepSearch">
+           @bind="_search" @bind:event="oninput" @onchange="KeepSearch">
+    <button type="button" class="new" @onclick="StartNew" disabled="@(_data is null || _error is not null || _draft is not null)">New item</button>
     <button type="button" class="reload" @onclick="LoadAsync" disabled="@_loading">Reload</button>
 </header>
 
@@ -40,7 +41,14 @@ else
         {
             <MapView Data="_data" State="_map" Search="@_search" Selected="Selected?.Id" OnSelect="Select" />
         }
-        <ItemPanel Data="_data" Item="Selected" OnSelect="Select" />
+        @if (_draft is not null)
+        {
+            <ItemForm Data="_data" Draft="_draft" OnSaved="ShowSavedAsync" OnClose="() => _draft = null" />
+        }
+        else
+        {
+            <ItemPanel @key="Selected?.Id" Data="_data" Item="Selected" OnSelect="Select" OnEdit="StartEdit" OnAdd="StartLinked" OnChanged="LoadAsync" />
+        }
     </div>
 }
 
@@ -54,6 +62,10 @@ else
     private string? _searchInAddress;
     private Guid? _revealed;
     private bool? _turning;
+
+    // The open form, if any, and the project and selected item it was opened on. Kept here, so that switching views keeps the text.
+    private ItemDraft? _draft;
+    private (string Key, Guid? Item) _draftPlace;
 
     [Parameter] public string Key { get; set; } = "";
 
@@ -84,6 +96,11 @@ else
             _data = null;
             _map.Clear();
             await LoadAsync();
+        }
+
+        if (_draftPlace != (Key, ItemId))
+        {
+            _draft = null; // the form has asked first if there was something to lose
         }
 
         Reveal();
@@ -118,6 +135,34 @@ else
         }
 
         _revealed = Selected?.Id;
+    }
+
+    // In the Items view a new item starts with the path and type of the filters, elsewhere next to the selected item.
+    private void StartNew()
+    {
+        var types = _data!.Workflow.Definition.ItemTypes;
+        var type = View == "items" ? types.FirstOrDefault(t => t.Name == Type) : null;
+        Open(ItemDraft.New(type ?? types[0], (View == "items" ? Path : null) ?? Selected?.Path ?? "~"));
+    }
+
+    private void StartLinked(LinkType link)
+    {
+        var type = _data!.Workflow.Definition.ItemTypes.First(t => t.Name == link.From);
+        Open(ItemDraft.NewLinked(type, Selected!.Path, link, Selected.Id));
+    }
+
+    private void StartEdit() => Open(ItemDraft.Edit(_data!.TypeOf(Selected!)!, Selected!));
+
+    private void Open(ItemDraft draft) => (_draft, _draftPlace) = (draft, (Key, ItemId));
+
+    private async Task ShowSavedAsync(Guid item)
+    {
+        _draft = null;
+        await LoadAsync();
+        if (item != ItemId)
+        {
+            Select(item);
+        }
     }
 
     private void Select(Guid item) => Select((Guid?)item);

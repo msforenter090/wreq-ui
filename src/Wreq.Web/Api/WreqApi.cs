@@ -13,6 +13,22 @@ public interface IWreqApi
     Task<IReadOnlyList<Item>> GetItemsAsync(string projectKey, CancellationToken ct = default);
 
     Task<IReadOnlyList<Link>> GetLinksAsync(string projectKey, CancellationToken ct = default);
+
+    Task<Item> GetItemAsync(string projectKey, Guid id, CancellationToken ct = default);
+
+    /// <summary>Stores an item together with its links, or neither.</summary>
+    Task<Item> CreateItemAsync(string projectKey, NewItem item, CancellationToken ct = default);
+
+    /// <summary>Fails with <see cref="HttpStatusCode.Conflict"/> when the item is no longer at the revision the change is based on.</summary>
+    Task<Item> UpdateItemAsync(string projectKey, Guid id, ItemChange change, CancellationToken ct = default);
+
+    /// <inheritdoc cref="UpdateItemAsync"/>
+    Task<Item> SetStatusAsync(string projectKey, Guid id, StatusChange change, CancellationToken ct = default);
+
+    Task<Link> CreateLinkAsync(string projectKey, NewLink link, CancellationToken ct = default);
+
+    /// <summary>Fails with the code <c>link.required</c> when the item needs a link of this type and has no other.</summary>
+    Task RemoveLinkAsync(string projectKey, Guid id, CancellationToken ct = default);
 }
 
 /// <summary>A failed request, with a message that can be shown to the user.</summary>
@@ -20,6 +36,12 @@ public sealed class WreqApiException(string message, HttpStatusCode? status = nu
 {
     /// <summary>Null when the API gave no answer.</summary>
     public HttpStatusCode? Status { get; } = status;
+
+    /// <summary>What went wrong in the API's own terms, e.g. <c>link.required</c>.</summary>
+    public string? Code { get; init; }
+
+    /// <summary>What is wrong with the values that were sent, by where they are: <c>path</c>, <c>fields.title</c>, <c>links.verifies[0]</c>.</summary>
+    public IReadOnlyDictionary<string, string[]> Errors { get; init; } = new Dictionary<string, string[]>();
 }
 
 public sealed class WreqApi(HttpClient http) : IWreqApi
@@ -36,18 +58,40 @@ public sealed class WreqApi(HttpClient http) : IWreqApi
     public async Task<IReadOnlyList<Link>> GetLinksAsync(string projectKey, CancellationToken ct = default) =>
         await GetAsync<List<Link>>($"projects/{Uri.EscapeDataString(projectKey)}/links", ct);
 
-    private async Task<T> GetAsync<T>(string path, CancellationToken ct)
+    public Task<Item> GetItemAsync(string projectKey, Guid id, CancellationToken ct = default) =>
+        GetAsync<Item>(ItemPath(projectKey, id), ct);
+
+    public Task<Item> CreateItemAsync(string projectKey, NewItem item, CancellationToken ct = default) =>
+        SendAsync<Item>(HttpMethod.Post, $"projects/{Uri.EscapeDataString(projectKey)}/items", item, ct);
+
+    public Task<Item> UpdateItemAsync(string projectKey, Guid id, ItemChange change, CancellationToken ct = default) =>
+        SendAsync<Item>(HttpMethod.Put, ItemPath(projectKey, id), change, ct);
+
+    public Task<Item> SetStatusAsync(string projectKey, Guid id, StatusChange change, CancellationToken ct = default) =>
+        SendAsync<Item>(HttpMethod.Put, $"{ItemPath(projectKey, id)}/status", change, ct);
+
+    public Task<Link> CreateLinkAsync(string projectKey, NewLink link, CancellationToken ct = default) =>
+        SendAsync<Link>(HttpMethod.Post, $"projects/{Uri.EscapeDataString(projectKey)}/links", link, ct);
+
+    public Task RemoveLinkAsync(string projectKey, Guid id, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Delete, $"projects/{Uri.EscapeDataString(projectKey)}/links/{id}", null, _ => Task.FromResult(true), ct);
+
+    private static string ItemPath(string projectKey, Guid id) => $"projects/{Uri.EscapeDataString(projectKey)}/items/{id}";
+
+    private Task<T> GetAsync<T>(string path, CancellationToken ct) => SendAsync<T>(HttpMethod.Get, path, null, ct);
+
+    private Task<T> SendAsync<T>(HttpMethod method, string path, object? body, CancellationToken ct) =>
+        SendAsync(method, path, body, async response => await response.Content.ReadFromJsonAsync<T>(ct)
+            ?? throw new WreqApiException("The API sent an empty answer.", response.StatusCode), ct);
+
+    private async Task<T> SendAsync<T>(HttpMethod method, string path, object? body, Func<HttpResponseMessage, Task<T>> read, CancellationToken ct)
     {
         try
         {
-            using var response = await http.GetAsync(new Uri(path, UriKind.Relative), ct);
-            if (!response.IsSuccessStatusCode)
-            {
-                throw new WreqApiException(await DescribeAsync(response, ct), response.StatusCode);
-            }
-
-            return await response.Content.ReadFromJsonAsync<T>(ct)
-                ?? throw new WreqApiException("The API sent an empty answer.", response.StatusCode);
+            using var request = new HttpRequestMessage(method, new Uri(path, UriKind.Relative));
+            request.Content = body is null ? null : JsonContent.Create(body, body.GetType());
+            using var response = await http.SendAsync(request, ct);
+            return response.IsSuccessStatusCode ? await read(response) : throw await FailureAsync(response, ct);
         }
         catch (HttpRequestException ex)
         {
@@ -63,18 +107,26 @@ public sealed class WreqApi(HttpClient http) : IWreqApi
         }
     }
 
-    // Errors are problem details (RFC 9457); "detail" is written for people.
-    private static async Task<string> DescribeAsync(HttpResponseMessage response, CancellationToken ct)
+    // Errors are problem details (RFC 9457): "detail" is written for people, and refused values come as "errors" with a title.
+    private static async Task<WreqApiException> FailureAsync(HttpResponseMessage response, CancellationToken ct)
     {
-        var fallback = $"The API answered {(int)response.StatusCode} {response.ReasonPhrase}.";
+        Problem? problem = null;
         try
         {
-            using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
-            return problem.RootElement.TryGetProperty("detail", out var detail) ? detail.GetString() ?? fallback : fallback;
+            problem = JsonSerializer.Deserialize<Problem>(await response.Content.ReadAsStringAsync(ct), JsonSerializerOptions.Web);
         }
         catch (JsonException)
         {
-            return fallback;
+            // Not from the API itself; the status says enough.
         }
+
+        var message = problem?.Detail ?? (problem?.Errors is null ? null : problem.Title);
+        return new WreqApiException(message ?? $"The API answered {(int)response.StatusCode} {response.ReasonPhrase}.", response.StatusCode)
+        {
+            Code = problem?.Code,
+            Errors = problem?.Errors ?? [],
+        };
     }
+
+    private sealed record Problem(string? Title, string? Detail, string? Code, Dictionary<string, string[]>? Errors);
 }

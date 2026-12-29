@@ -1,3 +1,6 @@
+@using System.Net
+@inject IWreqApi Api
+
 <aside class="panel" aria-label="Selected item">
     @if (Item is null)
     {
@@ -7,7 +10,22 @@
     {
         <p class="kind"><strong class="badge @(Data.Column(Item.Type) == 0 ? "first" : "later")">@ProjectData.Words(Item.Type)</strong> <span>@Item.Path</span></p>
         <h2>@Item.Title</h2>
-        <p class="facts">@Item.Status, version @Item.Version, updated @Item.UpdatedAtUtc.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) UTC</p>
+        <p class="facts">Version @Item.Version, updated @Item.UpdatedAtUtc.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) UTC</p>
+        <div class="controls">
+            <label>Status
+                <select id="status" @bind:get="Item.Status" @bind:set="SetStatusAsync" disabled="@_busy">
+                    @foreach (var status in Data.TypeOf(Item)?.Statuses ?? [Item.Status])
+                    {
+                        <option value="@status">@status</option>
+                    }
+                </select>
+            </label>
+            <button type="button" class="button edit" @onclick="OnEdit" disabled="@_busy">Edit</button>
+        </div>
+        @if (_error is not null)
+        {
+            <p class="bad" role="alert">@_error</p>
+        }
         @foreach (var (field, value) in Fields())
         {
             <section>
@@ -28,13 +46,27 @@
                 <h3>@group.Key</h3>
                 @foreach (var (link, other) in group)
                 {
-                    <button type="button" @key="link.Id" @onclick="() => OnSelect.InvokeAsync(other.Id)">
-                        <span>@other.Title</span>
-                        @if (link.Suspect)
+                    <div class="linked" @key="link.Id">
+                        <button type="button" class="open" @onclick="() => OnSelect.InvokeAsync(other.Id)">
+                            <span>@other.Title</span>
+                            @if (link.Suspect)
+                            {
+                                <span class="bad" title="The target changed after this link was last reviewed">suspect: reviewed at version @link.ReviewedVersion, now @link.To.Version</span>
+                            }
+                        </button>
+                        @if (_removing != link.Id)
                         {
-                            <span class="bad" title="The target changed after this link was last reviewed">suspect: reviewed at version @link.ReviewedVersion, now @link.To.Version</span>
+                            <button type="button" class="square remove" title="Remove this link" aria-label="@($"Remove the link with {other.Title}")" @onclick="() => _removing = link.Id" disabled="@_busy">×</button>
                         }
-                    </button>
+                        else
+                        {
+                            <div class="confirm">
+                                <p>Remove this link? Both items stay.</p>
+                                <button type="button" class="button danger" @onclick="() => RemoveLinkAsync(link)" disabled="@_busy">Remove link</button>
+                                <button type="button" class="button" @onclick="() => _removing = null" disabled="@_busy">Keep it</button>
+                            </div>
+                        }
+                    </div>
                 }
             </section>
         }
@@ -42,15 +74,96 @@
         {
             <p class="bad">No @string.Join(" or ", missing.Select(ProjectData.Words)).ToLowerInvariant() links to this yet.</p>
         }
+        <div class="add">
+            @foreach (var link in LinkTypes.Where(l => l.To == Item.Type))
+            {
+                <button type="button" class="button" @key="@($"new {link.Name}")" @onclick="() => OnAdd.InvokeAsync(link)" disabled="@_busy">@LinkWords.AddItem(link, LinkTypes)</button>
+            }
+            @foreach (var link in LinkTypes.Where(l => l.From == Item.Type))
+            {
+                <button type="button" class="button" @key="@($"to {link.Name}")" aria-expanded="@(_linking == link ? "true" : "false")"
+                        @onclick="() => _linking = _linking == link ? null : link" disabled="@_busy">@LinkWords.AddLink(link)</button>
+            }
+        </div>
+        @if (_linking is { } type)
+        {
+            <ItemPicker @key="type.Name" Data="Data" Type="@type.To" Focus="true" OnPick="target => AddLinkAsync(type, target)"
+                        Except="Data.LinksFrom(Item).Where(l => l.Type == type.Name).Select(l => l.To.Id).Append(Item.Id)" />
+        }
     }
 </aside>
 
 @code {
+    private bool _busy;
+    private string? _error;
+    private Guid? _removing;
+    private LinkType? _linking;
+
     [Parameter, EditorRequired] public ProjectData Data { get; set; } = null!;
 
     [Parameter] public Item? Item { get; set; }
 
     [Parameter] public EventCallback<Guid> OnSelect { get; set; }
+
+    [Parameter] public EventCallback OnEdit { get; set; }
+
+    /// <summary>The user wants to create an item that links to this one.</summary>
+    [Parameter] public EventCallback<LinkType> OnAdd { get; set; }
+
+    /// <summary>The project has changed and must be read again.</summary>
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private IReadOnlyList<LinkType> LinkTypes => Data.Workflow.Definition.LinkTypes;
+
+    private Task SetStatusAsync(string? status) =>
+        ChangeAsync(() => Api.SetStatusAsync(Data.Key, Item!.Id, new StatusChange(Item.Revision, status ?? "")));
+
+    private Task AddLinkAsync(LinkType type, Guid target)
+    {
+        _linking = null;
+        return ChangeAsync(() => Api.CreateLinkAsync(Data.Key, new NewLink(type.Name, Item!.Id, target)));
+    }
+
+    private Task RemoveLinkAsync(Link link)
+    {
+        _removing = null;
+        return ChangeAsync(() => Api.RemoveLinkAsync(Data.Key, link.Id), link);
+    }
+
+    // Reads the project again also when the change was refused, unless the API did not answer: then what is shown is out of date.
+    private async Task ChangeAsync(Func<Task> change, Link? removed = null)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        (_busy, _error) = (true, null);
+        try
+        {
+            await change();
+        }
+        catch (WreqApiException ex)
+        {
+            _error = ex switch
+            {
+                { Code: "link.required" } => $"Not removed: this is the last link that says what the {ProjectData.Words(removed!.From.Type).ToLowerInvariant()} " +
+                    $"{ProjectData.Words(removed.Type).ToLowerInvariant()}, and it needs one. Add another one first.",
+                { Status: HttpStatusCode.Conflict } => "Not saved: this was changed elsewhere in the meantime. You now see the current state; please try again.",
+                _ => ex.Message,
+            };
+            if (ex.Status is null)
+            {
+                return;
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        await OnChanged.InvokeAsync();
+    }
 
     // The fields in the order the workflow declares them; the title is the heading, and fields without a value are left out.
     private IEnumerable<(ItemField Field, string Value)> Fields() =>
@@ -58,6 +171,6 @@
 
     private IEnumerable<IGrouping<string, (Link Link, Item Other)>> Links() =>
         Data.LinksTo(Item!).Select(l => (LinkWords.Incoming(l), l, Data.Find(l.From.Id)!))
-            .Concat(Data.LinksFrom(Item!).Select(l => (LinkWords.Outgoing(l), l, Data.Find(l.To.Id)!)))
+            .Concat(Data.LinksFrom(Item!).Select(l => (LinkWords.Outgoing(l.Type), l, Data.Find(l.To.Id)!)))
             .GroupBy(l => l.Item1, l => (l.Item2, l.Item3));
 }

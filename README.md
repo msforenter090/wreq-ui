@@ -2,7 +2,6 @@
 
 The web UI of [wreq](https://github.com/msforenter090/wreq), a requirements management platform. It is a separate program that
 only talks to the wreq API.
-Read-only so far.
 
 - **Projects:** the list of projects; a project opens on its map
 - **Map:** the workflow's item types and links on top, and below them the items grouped by path. Open a path, a requirement
@@ -12,10 +11,15 @@ Read-only so far.
 - **3D:** the whole project as a tree you can turn: the project in the middle, a branch per path, and every item under the one
   it links to. The more depends on an item, the larger its dot. Needs a browser with WebGL
 - **Items:** a path tree, search, a type filter, and a filter for items nothing links to yet
-- **Details:** the fields and links of the selected item
+- **Details:** the fields and links of the selected item, and its status, which can be changed right there
+- **Creating and editing:** a form with the fields the project's workflow declares, with a preview for Markdown. A new item
+  can be started from the one it belongs to ("Add acceptance criterion"), and is stored together with its link. Links between
+  existing items can be added and removed
+- **Nothing gets lost:** what the API refuses is explained at the field, and unsaved text is not dropped without asking. If
+  the item was changed elsewhere in the meantime, both texts are shown before anything is replaced
 - The address holds the view, the selected item and the filters, so bookmarks and the back button work
 
-Next: creating and editing items, then reviewing suspect links and version history.
+Next: reviewing suspect links, and version history. Items cannot be deleted yet; set the status to `obsolete` if the workflow has it.
 
 ## Running it
 

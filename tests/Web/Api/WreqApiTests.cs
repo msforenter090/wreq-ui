@@ -68,6 +68,48 @@ public class WreqApiTests
         Assert.Null(error.Status);
     }
 
+    [Fact]
+    public async Task Changes_are_sent_with_the_method_address_and_body_the_api_expects()
+    {
+        var (id, other) = (Guid.Parse("8023f4df-db9f-47fa-9a0f-4ac941514dc9"), Guid.Parse("75014b30-1db0-4fc0-afee-60a252feb7f0"));
+        _handler.Body = $$$"""{"id":"{{{id}}}","type":"requirement","path":"~/a","version":1,"revision":2,"status":"draft","fields":{},"updatedAtUtc":"2026-12-29T15:24:42Z"}""";
+        var fields = new Dictionary<string, object> { ["title"] = "Search", ["estimate"] = 3L };
+
+        Assert.Equal(2, (await Api.GetItemAsync("A/B", id)).Revision);
+        await Api.CreateItemAsync("A/B", new NewItem("requirement", "~/a", fields, new Dictionary<string, IReadOnlyList<Guid>> { ["derivesFrom"] = [other] }));
+        await Api.UpdateItemAsync("A/B", id, new ItemChange(2, "~/b", fields));
+        await Api.SetStatusAsync("A/B", id, new StatusChange(2, "approved"));
+        _handler.Body = $$$"""{"id":"{{{id}}}","type":"verifies","from":{"id":"{{{id}}}","type":"a","version":1},"to":{"id":"{{{other}}}","type":"b","version":1},"suspect":false,"reviewedVersion":1}""";
+        await Api.CreateLinkAsync("A/B", new NewLink("verifies", id, other));
+        _handler.Status = HttpStatusCode.NoContent;
+        _handler.Body = "";
+        await Api.RemoveLinkAsync("A/B", id);
+
+        Assert.Equal(
+            [
+                $"GET /projects/A%2FB/items/{id} ",
+                $$$"""POST /projects/A%2FB/items {"type":"requirement","path":"~/a","fields":{"title":"Search","estimate":3},"links":{"derivesFrom":["{{{other}}}"]}}""",
+                $$$"""PUT /projects/A%2FB/items/{{{id}}} {"revision":2,"path":"~/b","fields":{"title":"Search","estimate":3}}""",
+                $$$"""PUT /projects/A%2FB/items/{{{id}}}/status {"revision":2,"status":"approved"}""",
+                $$$"""POST /projects/A%2FB/links {"type":"verifies","from":"{{{id}}}","to":"{{{other}}}"}""",
+                $"DELETE /projects/A%2FB/links/{id} ",
+            ],
+            _handler.Sent);
+    }
+
+    [Fact]
+    public async Task Refused_values_are_reported_by_place()
+    {
+        _handler.Status = HttpStatusCode.BadRequest;
+        _handler.Body = """{"title":"The item is not valid.","status":400,"errors":{"fields.title":["Required."],"path":["Required.","Too long."]},"code":"item.invalid"}""";
+
+        var error = await Assert.ThrowsAsync<WreqApiException>(() => Api.CreateItemAsync("WREQ", new NewItem("requirement", "", new Dictionary<string, object>(), new Dictionary<string, IReadOnlyList<Guid>>())));
+
+        Assert.Equal(("The item is not valid.", "item.invalid"), (error.Message, error.Code));
+        Assert.Equal(["Required."], error.Errors["fields.title"]);
+        Assert.Equal(["Required.", "Too long."], error.Errors["path"]);
+    }
+
     private sealed class StubHandler : HttpMessageHandler
     {
         public string Body { get; set; } = "";
@@ -78,12 +120,17 @@ public class WreqApiTests
 
         public List<string> Requests { get; } = [];
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        /// <summary>Method, path and body of each request.</summary>
+        public List<string> Sent { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Requests.Add(request.RequestUri!.AbsoluteUri);
+            var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken);
+            Sent.Add($"{request.Method} {request.RequestUri.AbsolutePath} {body}");
             return Failure is null
-                ? Task.FromResult(new HttpResponseMessage(Status) { Content = new StringContent(Body, System.Text.Encoding.UTF8, "application/json") })
-                : Task.FromException<HttpResponseMessage>(Failure);
+                ? new HttpResponseMessage(Status) { Content = new StringContent(Body, System.Text.Encoding.UTF8, "application/json") }
+                : throw Failure;
         }
     }
 }

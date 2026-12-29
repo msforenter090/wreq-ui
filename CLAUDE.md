@@ -1,11 +1,13 @@
 # wreq-ui
 
 The web UI of wreq (requirements management). A separate program that only talks to the wreq API, whose code is in its own
-repository (https://github.com/msforenter090/wreq). Read-only for now. See `README.md` for what it does and how to run it.
+repository (https://github.com/msforenter090/wreq). See `README.md` for what it does and how to run it.
 
 ## Scope
-- Done: project list, map, 3D view and item list of a project with search, and a details panel
-- Next: creating and editing items, then reviewing suspect links and version history
+- Done: project list, map, 3D view and item list of a project with search, a details panel, creating and editing items, status
+  changes, adding and removing links
+- Next: reviewing suspect links, and version history
+- Not possible yet: deleting items (the API cannot), creating projects, uploading workflows
 - Later: login, access for clients, baselines
 
 ## Stack
@@ -14,11 +16,12 @@ repository (https://github.com/msforenter090/wreq). Read-only for now. See `READ
 
 ## Layout
 - `src/Wreq.Web`: `Api/` has the client (`IWreqApi`) and its own models of the API's responses, `ProjectData` the lookups the
-  pages share, `Map/MapLayout.cs` the positions of the map (plain C#, no Blazor), `Graph/GraphData.cs` what the 3D view draws, `Components/` the pages
+  pages share, `Map/MapLayout.cs` the positions of the map (plain C#, no Blazor), `Graph/GraphData.cs` what the 3D view draws,
+  `Editing/ItemDraft.cs` what is typed into the form of an item (plain C#), `Components/` the pages
 - The only JavaScript is `Components/Shared/GraphView.razor.js`, which draws the 3D view. `wwwroot/lib` has unchanged copies of the
   libraries it needs: never edit them, and update both the files and the versions in `README.md`
 - `tests/Web` (project `Wreq.Web.Tests`): map layout, API client and Markdown unit tests, and page tests (bUnit) with `IWreqApi`
-  mocked. Page tests render `Routes`, so that navigation goes through the router as in the browser
+  mocked (`PageTests` for reading, `EditingTests` for writing). Page tests render `Routes`, so that navigation goes through the router as in the browser
 
 ## Commands
 - Build: `dotnet build`; test: `dotnet test`
@@ -41,6 +44,14 @@ repository (https://github.com/msforenter090/wreq). Read-only for now. See `READ
   Tests cannot see the drawing, so check changes to the script in a browser
 - Whatever is closed on the map (path, item, branch) says how much it hides, and how much of that is suspect. Selecting an item
   opens everything above it (`MapState.Reveal`), and a search ignores what is closed
+- The API checks everything that is written; the UI repeats no rule, but shows the API's messages at the field they are about
+  (`WreqApiException.Errors`, by place: `fields.title`, `path`, `links.verifies[0]`)
+- Every change sends the item's `Revision` as last read. On a conflict nothing is replaced silently: `ItemDraft.Rebase` keeps
+  what the user typed, takes over the stored text for the rest, and the form shows both where they differ
+- After a change the project is read again; the pages never patch their own copy
+- Bind inputs with `@bind` (and `@bind:event="oninput"`), never with `value` and `@oninput`: without `@bind`, a late answer from
+  the server overwrites letters typed in the meantime. Tests cannot see this
+- An input's text reaches the server in one message, so `MaximumReceiveMessageSize` in `Program.cs` limits the length of a field
 - Show item text through `MarkdownRenderer` only: it drops raw HTML, images and unsafe links
 - The address holds the view, selected item, path, type and search. Blazor redraws a page only when a parameter changes, so read
   these as page parameters, not from `NavigationManager.Uri`

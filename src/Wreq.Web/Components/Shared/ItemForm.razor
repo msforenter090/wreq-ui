@@ -1,0 +1,320 @@
+@using System.Net
+@using Microsoft.AspNetCore.WebUtilities
+@inject IWreqApi Api
+@inject NavigationManager Navigation
+
+<NavigationLock ConfirmExternalNavigation="Draft.IsChanged" OnBeforeInternalNavigation="BeforeLeaving" />
+<aside class="panel editing" aria-label="@Heading">
+    <h2>@Heading</h2>
+    @if (Draft.IsConflict)
+    {
+        <div class="notice" role="alert">
+            <p>
+                This item was changed after you opened it: it is now version @Draft.StoredItem!.Version, @Draft.StoredItem.Status. Your text is not saved yet.
+                @(HasConflicts ? "Where both of you changed the same field, the stored text is shown below yours." : "The changes are in other fields than yours, and you now see them here.")
+            </p>
+            <button type="button" class="button" @onclick="LoadStored" disabled="@_saving">Drop mine, load the stored text</button>
+        </div>
+    }
+    @if (VersionNote() is { } note)
+    {
+        <p class="notice">@note</p>
+    }
+    <fieldset disabled="@_saving">
+        @if (Draft.StoredItem is null && Draft.StartedFrom is null)
+        {
+            <div class="field">
+                <label for="item-type">Type</label>
+                <select id="item-type" @bind:get="Draft.Type.Name" @bind:set="ChangeType">
+                    @foreach (var type in Data.Workflow.Definition.ItemTypes)
+                    {
+                        <option value="@type.Name">@ProjectData.Words(type.Name)</option>
+                    }
+                </select>
+            </div>
+        }
+        @foreach (var link in NewLinks())
+        {
+            <div class="field" @key="link.Name">
+                <strong class="label">@LinkWords.Outgoing(link.Name)@(link.Required ? " (required)" : "")</strong>
+                @foreach (var target in Draft.Links(link.Name).Select(id => Data.Find(id)).OfType<Item>())
+                {
+                    <div class="chosen" @key="target.Id">
+                        <span>@target.Title</span>
+                        <button type="button" class="link" aria-label="@($"Do not link to {target.Title}")" @onclick="() => Draft.RemoveLink(link.Name, target.Id)">Remove</button>
+                    </div>
+                }
+                <ItemPicker Data="Data" Type="@link.To" Except="Draft.Links(link.Name)" OnPick="id => Draft.AddLink(link.Name, id)" />
+                @Errors($"links.{link.Name}", null)
+            </div>
+        }
+        @foreach (var field in Draft.Type.Fields)
+        {
+            var (id, key) = ($"field-{field.Name}", $"fields.{field.Name}");
+            var describedBy = Messages(key).Any() ? $"{id}-errors" : null;
+            <div class="field" @key="(Draft.Type.Name, field.Name)">
+                <div class="label">
+                    <label for="@id">@ProjectData.Words(field.Name)@(field.Required ? " (required)" : "")</label>
+                    @if (field.Type == "markdown")
+                    {
+                        <button type="button" class="link" aria-pressed="@(_previews.Contains(field.Name) ? "true" : "false")" @onclick="() => TogglePreview(field.Name)">Preview</button>
+                    }
+                </div>
+                @switch (field.Type)
+                {
+                    case "markdown" when _previews.Contains(field.Name):
+                        <div class="markdown preview">@MarkdownRenderer.ToHtml(Draft[field.Name])</div>
+                        break;
+                    case "markdown":
+                        <textarea id="@id" rows="5" @bind="Draft[field.Name]" @bind:event="oninput" aria-describedby="@describedBy"></textarea>
+                        break;
+                    case "enum":
+                        <select id="@id" @bind="Draft[field.Name]" aria-describedby="@describedBy">
+                            <option value="">@(field.Required ? "Choose one" : "None")</option>
+                            @foreach (var value in field.Values)
+                            {
+                                <option value="@value">@value</option>
+                            }
+                        </select>
+                        break;
+                    default:
+                        @* Not a number box for integers: browsers report wrong text in it as empty, and it would get lost. *@
+                        <input id="@id" @ref="_inputs[field.Name]" inputmode="@(field.Type == "integer" ? "numeric" : null)" autocomplete="off"
+                               @bind="Draft[field.Name]" @bind:event="oninput" aria-describedby="@describedBy">
+                        break;
+                }
+                @if (Limits(field) is { } limits)
+                {
+                    <p class="hint">@limits</p>
+                }
+                @if (Draft.Conflicts.Contains(field.Name))
+                {
+                    <div class="stored"><strong>Stored now:</strong> <pre>@(Draft.Stored(field) is { Length: > 0 } text ? text : "(empty)")</pre></div>
+                }
+                @Errors(key, $"{id}-errors")
+            </div>
+        }
+        <div class="field">
+            <label for="item-path">Path (required)</label>
+            <input id="item-path" list="item-paths" autocomplete="off" spellcheck="false" @bind="Draft.Path" @bind:event="oninput">
+            <datalist id="item-paths">
+                @foreach (var path in Data.Items.Select(i => i.Path).Distinct().Order(StringComparer.Ordinal))
+                {
+                    <option value="@path"></option>
+                }
+            </datalist>
+            @if (Draft.IsPathConflict)
+            {
+                <div class="stored"><strong>Stored now:</strong> <pre>@Draft.StoredPath</pre></div>
+            }
+            @Errors("path", null)
+        </div>
+    </fieldset>
+    <div class="actions">
+        @if (_leaving)
+        {
+            <p role="alert">You have changes that are not saved.</p>
+            <button type="button" class="button danger" @onclick="DiscardAsync">Discard them</button>
+            <button type="button" class="button" @onclick="() => _leaving = false">Keep editing</button>
+        }
+        else
+        {
+            @if (_error is not null)
+            {
+                <div class="bad" role="alert">
+                    <p>Not saved. @_error</p>
+                    @foreach (var message in Unplaced())
+                    {
+                        <p>@message</p>
+                    }
+                </div>
+            }
+            <button type="button" class="button primary" @onclick="SaveAsync" disabled="@_saving">@SaveLabel</button>
+            <button type="button" class="button" @onclick="CancelAsync" disabled="@_saving">Cancel</button>
+        }
+    </div>
+</aside>
+
+@code {
+    private readonly HashSet<string> _previews = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ElementReference> _inputs = new(StringComparer.Ordinal);
+    private IReadOnlyDictionary<string, string[]> _errors = new Dictionary<string, string[]>();
+    private string? _error;
+    private bool _saving;
+    private bool _leaving;
+    private string? _leaveTo;
+    private bool _done;
+
+    [Parameter, EditorRequired] public ProjectData Data { get; set; } = null!;
+
+    /// <summary>What has been typed. The page keeps it, so it survives when this form is drawn anew.</summary>
+    [Parameter, EditorRequired] public ItemDraft Draft { get; set; } = null!;
+
+    /// <summary>The id of the item that was created or changed.</summary>
+    [Parameter] public EventCallback<Guid> OnSaved { get; set; }
+
+    /// <summary>Nothing is to be saved any more.</summary>
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private string Heading => Draft switch
+    {
+        { StoredItem: { } item } => $"Edit {ProjectData.Words(item.Type).ToLowerInvariant()}",
+        { StartedFrom: not null } => $"New {ProjectData.Words(Draft.Type.Name).ToLowerInvariant()}",
+        _ => "New item",
+    };
+
+    private string SaveLabel => _saving ? "Saving…" : Draft.IsConflict ? (HasConflicts ? "Save mine over it" : "Save") : Draft.StoredItem is null ? "Create" : "Save";
+
+    private bool HasConflicts => Draft.IsPathConflict || Draft.Conflicts.Count > 0;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && Draft.Type.Fields.FirstOrDefault(f => _inputs.ContainsKey(f.Name)) is { } first)
+        {
+            await _inputs[first.Name].FocusAsync();
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_saving)
+        {
+            return; // a second click that was on its way
+        }
+
+        (_saving, _error, _errors) = (true, null, new Dictionary<string, string[]>());
+        try
+        {
+            var saved = Draft.StoredItem is { } item
+                ? await Api.UpdateItemAsync(Data.Key, item.Id, Draft.ToChange())
+                : await Api.CreateItemAsync(Data.Key, Draft.ToNewItem());
+            _done = true;
+            await OnSaved.InvokeAsync(saved.Id);
+        }
+        catch (WreqApiException ex) when (ex.Status == HttpStatusCode.Conflict && Draft.StoredItem is not null)
+        {
+            await RebaseAsync(Draft.StoredItem.Id);
+        }
+        catch (WreqApiException ex)
+        {
+            (_error, _errors) = (ex.Message, ex.Errors);
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task RebaseAsync(Guid item)
+    {
+        try
+        {
+            Draft.Rebase(await Api.GetItemAsync(Data.Key, item));
+        }
+        catch (WreqApiException ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private void LoadStored()
+    {
+        Draft.Load(Draft.StoredItem!);
+        (_error, _errors) = (null, new Dictionary<string, string[]>());
+    }
+
+    // The form stays open, with its text, while only the view, the search or a filter changes.
+    private void BeforeLeaving(LocationChangingContext context)
+    {
+        if (_done || !Draft.IsChanged || Place(Navigation.ToAbsoluteUri(context.TargetLocation)) == Place(new Uri(Navigation.Uri)))
+        {
+            return;
+        }
+
+        context.PreventNavigation();
+        (_leaving, _leaveTo) = (true, context.TargetLocation);
+    }
+
+    private static (string Project, string Item) Place(Uri address) =>
+        (string.Concat(address.Segments.Take(3)).TrimEnd('/'), QueryHelpers.ParseQuery(address.Query).GetValueOrDefault("item").ToString());
+
+    private async Task CancelAsync()
+    {
+        if (Draft.IsChanged)
+        {
+            (_leaving, _leaveTo) = (true, null);
+            return;
+        }
+
+        await OnClose.InvokeAsync();
+    }
+
+    private async Task DiscardAsync()
+    {
+        _done = true;
+        await OnClose.InvokeAsync();
+        if (_leaveTo is not null)
+        {
+            Navigation.NavigateTo(_leaveTo);
+        }
+    }
+
+    private void ChangeType(string? name) => Draft.ChangeType(Data.Workflow.Definition.ItemTypes.First(t => t.Name == name));
+
+    private void TogglePreview(string field)
+    {
+        if (!_previews.Remove(field))
+        {
+            _previews.Add(field);
+        }
+    }
+
+    // The links of an existing item are changed in its details, one at a time.
+    private IEnumerable<LinkType> NewLinks() =>
+        Draft.StoredItem is null ? Data.Workflow.Definition.LinkTypes.Where(l => l.From == Draft.Type.Name) : [];
+
+    private string? VersionNote()
+    {
+        if (Draft.StoredItem is not { } item || item.Status == Draft.Type.InitialStatus)
+        {
+            return null;
+        }
+
+        var watched = Data.Workflow.Definition.LinkTypes.Where(l => l.SuspectOnChange).Select(l => l.Name).ToHashSet();
+        var links = Data.LinksTo(item).Count(l => !l.Suspect && watched.Contains(l.Type));
+        var suspects = links switch { 0 => "", 1 => " and flags 1 link to it as suspect", _ => $" and flags {links} links to it as suspect" };
+        return $"This item is {item.Status}. Changing its fields creates version {item.Version + 1} as {Draft.Type.InitialStatus}{suspects}. Changing only the path does not.";
+    }
+
+    private static string? Limits(ItemField field) => (field.Type, field.Min, field.Max) switch
+    {
+        ("integer", { } min, { } max) => $"A whole number from {min} to {max}",
+        ("integer", { } min, null) => $"A whole number, {min} or more",
+        ("integer", null, { } max) => $"A whole number, {max} or less",
+        ("integer", null, null) => "A whole number",
+        _ => null,
+    };
+
+    // The API reports a problem at a place such as fields.title or, for one of several links, links.verifies[0].
+    private IEnumerable<string> Messages(string key) => _errors.Where(e => IsAt(e.Key, key)).SelectMany(e => e.Value);
+
+    private static bool IsAt(string place, string key) => place == key || place.StartsWith(key + "[", StringComparison.Ordinal);
+
+    private IEnumerable<string> Unplaced()
+    {
+        var shown = Draft.Type.Fields.Select(f => $"fields.{f.Name}").Concat(NewLinks().Select(l => $"links.{l.Name}")).Append("path").ToList();
+        return _errors.Where(e => !shown.Exists(key => IsAt(e.Key, key))).SelectMany(e => e.Value.Select(m => $"{e.Key}: {m}"));
+    }
+
+    private RenderFragment Errors(string key, string? id) => @<text>
+        @if (Messages(key).Any())
+        {
+            <div class="bad" id="@id">
+                @foreach (var message in Messages(key))
+                {
+                    <p>@message</p>
+                }
+            </div>
+        }
+    </text>;
+}

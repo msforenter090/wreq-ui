@@ -1,0 +1,59 @@
+<div class="picker">
+    <input @ref="_input" type="search" aria-label="@Prompt" placeholder="@Prompt" @bind="_search" @bind:event="oninput">
+    @if (!string.IsNullOrWhiteSpace(_search))
+    {
+        var found = Found();
+        @foreach (var item in found.Take(Shown))
+        {
+            <button type="button" @key="item.Id" @onclick="() => PickAsync(item)"><span>@item.Title</span> <span class="where">@item.Path</span></button>
+        }
+        @if (found.Count == 0)
+        {
+            <p>Nothing found that can be linked.</p>
+        }
+        else if (found.Count > Shown)
+        {
+            <p>@(found.Count - Shown) more. Type more words to narrow it down.</p>
+        }
+    }
+</div>
+
+@code {
+    private const int Shown = 6;
+    private ElementReference _input;
+    private string? _search;
+
+    [Parameter, EditorRequired] public ProjectData Data { get; set; } = null!;
+
+    /// <summary>The item type to choose from.</summary>
+    [Parameter, EditorRequired] public string Type { get; set; } = "";
+
+    /// <summary>Items that cannot be chosen, because they are linked already.</summary>
+    [Parameter] public IEnumerable<Guid> Except { get; set; } = [];
+
+    /// <summary>True when the user has just asked for this and will type right away.</summary>
+    [Parameter] public bool Focus { get; set; }
+
+    [Parameter] public EventCallback<Guid> OnPick { get; set; }
+
+    private string Prompt => $"Search for a {ProjectData.Words(Type).ToLowerInvariant()} to link";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && Focus)
+        {
+            await _input.FocusAsync();
+        }
+    }
+
+    // Those with the words in the title come first.
+    private List<Item> Found() => [.. Data.Items
+        .Where(i => i.Type == Type && ProjectData.Matches(i, _search) && !Except.Contains(i.Id))
+        .OrderByDescending(i => i.Title.Contains(_search!.Trim(), StringComparison.OrdinalIgnoreCase))];
+
+    private async Task PickAsync(Item item)
+    {
+        _search = null;
+        await OnPick.InvokeAsync(item.Id);
+    }
+}
