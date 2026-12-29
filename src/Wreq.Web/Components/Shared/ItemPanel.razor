@@ -1,0 +1,63 @@
+<aside class="panel" aria-label="Selected item">
+    @if (Item is null)
+    {
+        <p class="empty">Select an item to see its details.</p>
+    }
+    else
+    {
+        <p class="kind"><strong class="badge @(Data.Column(Item.Type) == 0 ? "first" : "later")">@ProjectData.Words(Item.Type)</strong> <span>@Item.Path</span></p>
+        <h2>@Item.Title</h2>
+        <p class="facts">@Item.Status, version @Item.Version, updated @Item.UpdatedAtUtc.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) UTC</p>
+        @foreach (var (field, value) in Fields())
+        {
+            <section>
+                <h3>@ProjectData.Words(field.Name)</h3>
+                @if (field.Type == "markdown")
+                {
+                    <div class="markdown">@MarkdownRenderer.ToHtml(value)</div>
+                }
+                else
+                {
+                    <p>@value</p>
+                }
+            </section>
+        }
+        @foreach (var group in Links())
+        {
+            <section class="links">
+                <h3>@group.Key</h3>
+                @foreach (var (link, other) in group)
+                {
+                    <button type="button" @key="link.Id" @onclick="() => OnSelect.InvokeAsync(other.Id)">
+                        <span>@other.Title</span>
+                        @if (link.Suspect)
+                        {
+                            <span class="bad" title="The target changed after this link was last reviewed">suspect: reviewed at version @link.ReviewedVersion, now @link.To.Version</span>
+                        }
+                    </button>
+                }
+            </section>
+        }
+        @if (Data.MissingTypes(Item) is { Count: > 0 } missing)
+        {
+            <p class="bad">No @string.Join(" or ", missing.Select(ProjectData.Words)).ToLowerInvariant() links to this yet.</p>
+        }
+    }
+</aside>
+
+@code {
+    [Parameter, EditorRequired] public ProjectData Data { get; set; } = null!;
+
+    [Parameter] public Item? Item { get; set; }
+
+    [Parameter] public EventCallback<Guid> OnSelect { get; set; }
+
+    // The fields in the order the workflow declares them; the title is the heading, and fields without a value are left out.
+    private IEnumerable<(ItemField Field, string Value)> Fields() =>
+        (Data.TypeOf(Item!)?.Fields ?? []).Where(f => f.Name != "title").Select(f => (f, Item!.Text(f.Name)!)).Where(f => f.Item2 is not null);
+
+    private IEnumerable<IGrouping<string, (Link Link, Item Other)>> Links() =>
+        Data.LinksTo(Item!).Select(l => ($"{ProjectData.Words(l.Type)} this", l, Data.Find(l.From.Id)!))
+            .Concat(Data.LinksFrom(Item!).Select(l => (ProjectData.Words(l.Type), l, Data.Find(l.To.Id)!)))
+            .GroupBy(l => l.Item1, l => (l.Item2, l.Item3));
+}
