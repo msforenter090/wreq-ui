@@ -1,7 +1,7 @@
 # wreq-ui
 
-The web UI of wreq (requirements management). A separate program that only talks to the wreq API, whose code is in the `wreq`
-repository. Read-only for now. See `README.md` for what it does and how to run it.
+The web UI of wreq (requirements management). A separate program that only talks to the wreq API, whose code is in its own
+repository (https://github.com/msforenter090/wreq). Read-only for now. See `README.md` for what it does and how to run it.
 
 ## Scope
 - Done: project list, map, 3D view and item list of a project with search, and a details panel
@@ -23,6 +23,7 @@ repository. Read-only for now. See `README.md` for what it does and how to run i
 ## Commands
 - Build: `dotnet build`; test: `dotnet test`
 - Run: `dotnet run --project src/Wreq.Web` (http://localhost:5090); the wreq API must be running
+- Build and test while a copy of the UI is running, without touching its files: add `--artifacts-path <folder outside the repository>`
 
 ## Configuration
 - `WreqApi:BaseUrl` (default `http://localhost:5080`), environment variable `WreqApi__BaseUrl`

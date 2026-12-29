@@ -1,6 +1,7 @@
 # wreq-ui
 
-The web UI of wreq, a requirements management platform. It is a separate program that only talks to the wreq API.
+The web UI of [wreq](https://github.com/msforenter090/wreq), a requirements management platform. It is a separate program that
+only talks to the wreq API.
 Read-only so far.
 
 - **Projects:** the list of projects; a project opens on its map
@@ -21,13 +22,20 @@ Next: creating and editing items, then reviewing suspect links and version histo
 Prerequisites: the .NET 11 SDK with the ASP.NET Core targeting pack. On Arch Linux:
 `sudo pacman -S dotnet-sdk aspnet-runtime aspnet-targeting-pack`.
 
-Start the wreq API first, in the `wreq` repository (http://localhost:5080):
+The UI needs a running wreq API. Clone both repositories, next to each other or anywhere else:
+
+```sh
+git clone git@github.com:msforenter090/wreq.git
+git clone git@github.com:msforenter090/wreq-ui.git
+```
+
+Start the API first, in the `wreq` folder (http://localhost:5080). Its README explains how to load the example project:
 
 ```sh
 dotnet run --project src/Wreq.Api
 ```
 
-Then, in this folder, start the UI and open http://localhost:5090:
+Then start the UI in the `wreq-ui` folder. It opens http://localhost:5090 in the browser:
 
 ```sh
 dotnet run --project src/Wreq.Web
@@ -41,5 +49,9 @@ Tests: `dotnet test`
 ## Libraries in this repository
 
 The 3D view uses [3d-force-graph](https://github.com/vasturiano/3d-force-graph) 1.80.3 and, for the glow,
-[three.js](https://threejs.org) 0.187.0. Both have the MIT license; their files are unchanged copies from npm in
+[three.js](https://threejs.org) 0.187.0. Both have the MIT license too; their files are unchanged copies from npm in
 `src/Wreq.Web/wwwroot/lib`, so the UI works without internet access.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
