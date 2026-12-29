@@ -160,6 +160,33 @@ public class PageTests : BunitContext
         Assert.Equal("Search by path (derives from: Search items)", page.FindAll(".sheet .item .title")[1].GetAttribute("title"));
     }
 
+    [Fact]
+    public void A_branch_closes_and_opens_with_its_own_button_without_selecting_the_item()
+    {
+        var derived = Item("requirement", "Search by path", "~/done/items");
+        _api.GetItemsAsync("WREQ", Arg.Any<CancellationToken>()).Returns([_requirement, derived, _criterion]);
+        _api.GetLinksAsync("WREQ", Arg.Any<CancellationToken>()).Returns(
+            [Link("derivesFrom", derived, _requirement, suspect: true), Link("verifies", _criterion, _requirement)]);
+        var page = Open("/projects/WREQ");
+        page.Find(".path").Click();
+        Assert.Single(page.FindAll(".tree-line"));
+        Assert.Equal("true", page.Find(".toggle").GetAttribute("aria-expanded"));
+
+        page.Find(".toggle").Click();
+
+        Assert.Equal(["Search items"], page.FindAll(".sheet .item .title").Select(e => e.TextContent));
+        Assert.Equal(["1 linked", "1 derived, 1 suspect"], page.FindAll(".sheet .note span").Select(e => e.TextContent));
+        Assert.Empty(page.FindAll(".tree-line"));
+        Assert.EndsWith("/projects/WREQ", Navigation.Uri, StringComparison.Ordinal);
+
+        page.Find(".sheet .item").Click();
+        var note = page.Find(".sheet .note span"); // shorter, because the criterion is open beside it
+        Assert.Equal(("1 suspect", "Hidden in the closed branch: 1 derived, 1 suspect"), (note.TextContent, note.GetAttribute("title")));
+
+        page.Find(".toggle").Click();
+        Assert.Equal(["Search items", "By path", "Search by path"], page.FindAll(".sheet .item .title").Select(e => e.TextContent));
+    }
+
     // Through the router, so that navigation inside the page behaves as in the browser.
     private IRenderedComponent<Routes> Open(string address)
     {

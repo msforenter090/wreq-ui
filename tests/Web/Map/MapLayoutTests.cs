@@ -121,6 +121,87 @@ public class MapLayoutTests
     }
 
     [Fact]
+    public void A_dashed_line_leads_from_an_item_to_each_one_indented_under_it()
+    {
+        var (root, first, second, below) = (Item("requirement", "r"), Item("requirement", "1"), Item("requirement", "2"), Item("requirement", "b"));
+        _state.Toggle("~/a");
+
+        var map = MapLayout.Create(Tree(root, first, second, below), _state);
+
+        // Boxes at x 110, 134, 158; the lines run halfway each indent, from the bottom of the source to the middle of its last item.
+        var y = map.Items.ToDictionary(b => b.Item, b => b.Y);
+        Assert.Equal(
+            [
+                $"M146 {y[first] + 56}V{y[below] + 28}M146 {y[below] + 28}H158",
+                $"M122 {y[root] + 56}V{y[second] + 28}M122 {y[first] + 28}H134M122 {y[second] + 28}H134",
+            ],
+            map.TreeLines);
+    }
+
+    [Fact]
+    public void A_closed_branch_hides_everything_below_it_and_says_how_much()
+    {
+        var (root, first, second, below) = (Item("requirement", "r"), Item("requirement", "1"), Item("requirement", "2"), Item("requirement", "b"));
+        var data = Tree(root, first, second, below);
+        _state.Toggle("~/a");
+        Assert.Equal(
+            [new Branch(true, 3, 2), new Branch(true, 1, 2), null, null],
+            MapLayout.Create(data, _state).Items.Select(b => b.Branch));
+
+        _state.ToggleBranch(first.Id);
+        var map = MapLayout.Create(data, _state);
+        Assert.Equal([root, first, second], map.Items.Select(b => b.Item));
+        Assert.Equal(new Branch(false, 1, 2), map.Items[1].Branch); // the link to its source and the one of its criterion
+        Assert.Single(map.TreeLines);
+
+        _state.ToggleBranch(root.Id);
+        map = MapLayout.Create(data, _state);
+        Assert.Equal([root], map.Items.Select(b => b.Item));
+        Assert.Equal(new Branch(false, 3, 2), map.Items[0].Branch);
+        Assert.Empty(map.TreeLines);
+
+        _state.ToggleBranch(root.Id);
+        Assert.Equal(3, MapLayout.Create(data, _state).Items.Count); // the inner branch is still closed
+    }
+
+    [Fact]
+    public void A_line_to_a_hidden_item_ends_at_the_box_that_hides_it()
+    {
+        var (root, derived, other) = (Item("requirement", "r"), Item("requirement", "d"), Item("requirement", "o"));
+        var data = Data([root, derived, other, _byPath],
+            Link("derivesFrom", derived, root), Link("verifies", _byPath, other), Link("verifies", _byPath, derived));
+        _state.OpenUpTo(data, "acceptanceCriterion");
+        _state.ToggleBranch(root.Id);
+
+        var map = MapLayout.Create(data, _state);
+
+        Assert.Equal([root, other, _byPath], map.Items.Select(b => b.Item));
+        Assert.Contains(map.Lines, l => l.Path.EndsWith($" {map.Items[0].Y + 28}", StringComparison.Ordinal));
+        Assert.Contains(map.Lines, l => l.Path.EndsWith($" {map.Items[1].Y + 28}", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Search_and_selecting_an_item_open_the_closed_branches_they_need()
+    {
+        var (root, first, second, below) = (Item("requirement", "r"), Item("requirement", "1"), Item("requirement", "2"), Item("requirement", "b"));
+        var data = Tree(root, first, second, below);
+        _state.Toggle("~/a");
+        _state.ToggleBranch(root.Id);
+        _state.ToggleBranch(first.Id);
+
+        var found = MapLayout.Create(data, _state, search: "criterion").Items;
+        Assert.Equal([below], found.Where(b => b.Item.Type == "requirement").Select(b => b.Item));
+        Assert.All(found, b => Assert.Null(b.Branch));
+
+        _state.Reveal(data, data.Children(below).Single());
+        Assert.Empty(_state.ClosedBranches);
+
+        _state.ToggleBranch(first.Id);
+        _state.Clear();
+        Assert.Empty(_state.ClosedBranches);
+    }
+
+    [Fact]
     public void A_source_in_another_path_is_named_above_the_item()
     {
         _state.Toggle("~/planned");
@@ -186,6 +267,11 @@ public class MapLayoutTests
 
         Assert.Equal([first, second, self], map.Items.Select(b => b.Item));
         Assert.Equal([second, self], map.Labels.Select(l => l.Source));
+
+        _state.ToggleBranch(first.Id);
+        Assert.Equal([first, self], MapLayout.Create(data, _state).Items.Select(b => b.Item));
+        _state.Reveal(data, second);
+        Assert.Empty(_state.ClosedBranches);
     }
 
     [Fact]
@@ -215,5 +301,14 @@ public class MapLayoutTests
 
         Assert.Equal([plan], MapLayout.Create(Data([plan]), _state).Items.Select(b => b.Item));
         Assert.Empty(MapLayout.Create(Data([]), _state).Paths);
+    }
+
+    // root ← first ← below, root ← second; below has a criterion, and both of its links are suspect.
+    private static ProjectData Tree(Item root, Item first, Item second, Item below)
+    {
+        var criterion = Item("acceptanceCriterion", "Criterion");
+        return Data([root, first, second, below, criterion],
+            Link("derivesFrom", first, root), Link("derivesFrom", second, root), Link("derivesFrom", below, first, suspect: true),
+            Link("verifies", criterion, below, suspect: true));
     }
 }

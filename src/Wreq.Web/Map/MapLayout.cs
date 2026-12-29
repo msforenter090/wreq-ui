@@ -14,7 +14,13 @@ public sealed record PathBox(string Path, int Count, int Suspects, bool Open, in
 /// <param name="Under">The item it is indented under, because it derives from that one.</param>
 /// <param name="Suspect">One of its own links is suspect.</param>
 /// <param name="SuspectBelow">It is closed, and items further down the chain have suspect links.</param>
-public sealed record ItemBox(Item Item, Item? Under, int Children, bool Open, bool Suspect, bool SuspectBelow, int X, int Y, int Width);
+/// <param name="Branch">The items indented under it. Null when there are none, and during a search, which opens all branches.</param>
+public sealed record ItemBox(
+    Item Item, Item? Under, int Children, bool Open, bool Suspect, bool SuspectBelow, Branch? Branch, int X, int Y, int Width);
+
+/// <param name="Count">How many items it has, at any depth.</param>
+/// <param name="Suspects">How many suspect links those have, with everything further down the chain.</param>
+public sealed record Branch(bool Open, int Count, int Suspects);
 
 /// <summary>Stands above an item and names one it derives from, when the item is not indented under that one.</summary>
 public sealed record SourceLabel(Link Link, Item Source, int X, int Y, int Width);
@@ -24,8 +30,8 @@ public sealed record LinkLine(string Path, bool Suspect, bool Highlighted);
 /// <summary>
 /// Places a project on the map: the workflow's item types on top, and below them the items in the column of their type,
 /// grouped by path. An opened item has the items that link to it on its right. Links between items in the same column
-/// (a requirement that derives from another) are not drawn, because the lines would cross each other: the item is
-/// indented under its source, or names it in a label. Positions are in pixels.
+/// (a requirement that derives from another) have no arrows, because those would cross each other: the item is
+/// indented under its source, which can hide it again, or names it in a label. Positions are in pixels.
 /// </summary>
 public sealed class MapLayout
 {
@@ -36,6 +42,7 @@ public sealed class MapLayout
     public const int PathHeight = 44;
     public const int ItemHeight = 56;
     public const int LabelHeight = 24;
+    public const int ToggleWidth = 32;
     private const int Indent = 24;
     private const int MaxIndents = 5;
     private const int Top = 24;
@@ -47,7 +54,7 @@ public sealed class MapLayout
     private readonly string? _search;
     private readonly Dictionary<Guid, bool> _visible = [];
     private readonly Dictionary<Guid, Place> _placed = [];
-    private readonly Dictionary<string, int> _pathMiddles = new(StringComparer.Ordinal);
+    private readonly Dictionary<Guid, Place> _hidden = [];
     private readonly List<ItemBox> _items = [];
 
     private MapLayout(ProjectData data, MapState state, Guid? selected, string? search)
@@ -80,6 +87,9 @@ public sealed class MapLayout
     public List<SourceLabel> Labels { get; } = [];
 
     public List<LinkLine> Lines { get; } = [];
+
+    /// <summary>The SVG path data of the lines from an item to the ones indented under it.</summary>
+    public List<string> TreeLines { get; } = [];
 
     /// <summary>Where the items start, below the item types.</summary>
     public int ItemsTop { get; }
@@ -149,12 +159,14 @@ public sealed class MapLayout
         {
             var open = _search is not null || _state.OpenPaths.Contains(group.Key);
             Paths.Add(new PathBox(group.Key, group.Count(), open ? 0 : group.SelectMany(SuspectLinks).Distinct().Count(), open, y));
-            _pathMiddles[group.Key] = y + (PathHeight / 2);
-            y += PathHeight + 10;
             if (!open)
             {
+                Hide(group, new Place(Left, Left, y + (PathHeight / 2)));
+                y += PathHeight + 10;
                 continue;
             }
+
+            y += PathHeight + 10;
 
             y += PlaceGroup([.. group.OrderBy(i => _data.Column(i.Type))], y, ItemGap) + ItemGap + 8;
         }
@@ -168,8 +180,9 @@ public sealed class MapLayout
     {
         var start = y;
         var members = group.Select(i => i.Id).ToHashSet();
-        var sources = group.ToDictionary(i => i.Id, i => NestingLinks(i).Select(l => l.To.Id).FirstOrDefault(members.Contains));
+        var sources = group.ToDictionary(i => i.Id, i => _data.NestingLinks(i).Select(l => l.To.Id).FirstOrDefault(members.Contains));
         var derived = group.ToLookup(i => sources[i.Id]);
+        var seen = new HashSet<Guid>();
 
         // First the items without a source in the group. Any left after that derive from each other in a circle.
         foreach (var item in group.Where(i => sources[i.Id] == Guid.Empty).Concat(group))
@@ -179,23 +192,79 @@ public sealed class MapLayout
 
         return y - gap - start;
 
-        void PlaceTree(Item item, Item? under, int depth)
+        // False when the item was placed before, or is hidden.
+        bool PlaceTree(Item item, Item? under, int depth)
         {
-            if (_placed.ContainsKey(item.Id))
+            if (_placed.ContainsKey(item.Id) || !seen.Add(item.Id))
             {
-                return;
+                return false;
             }
 
-            y += PlaceItem(item, under, depth, y) + gap;
+            var below = Below(item);
+            var branch = below.Count == 0 || _search is not null
+                ? null
+                : new Branch(!_state.ClosedBranches.Contains(item.Id), below.Count, below.SelectMany(SuspectLinks).Distinct().Count());
+            y += PlaceItem(item, under, branch, depth, y) + gap;
+            if (branch is { Open: false })
+            {
+                seen.UnionWith(below.Select(i => i.Id));
+                Hide(below, _placed[item.Id]);
+                return true;
+            }
+
+            var ends = new List<Place>();
             foreach (var next in derived[item.Id])
             {
-                PlaceTree(next, item, depth + 1);
+                if (PlaceTree(next, item, depth + 1))
+                {
+                    ends.Add(_placed[next.Id]);
+                }
             }
+
+            AddTreeLine(_placed[item.Id], ends);
+            return true;
+        }
+
+        // Everything that derives from the item within the group, directly or not.
+        List<Item> Below(Item item)
+        {
+            var found = new List<Item>();
+            var known = new HashSet<Guid>(seen);
+            var next = new Stack<Item>([item]);
+            while (next.TryPop(out var current))
+            {
+                foreach (var child in derived[current.Id].Where(c => !_placed.ContainsKey(c.Id) && known.Add(c.Id)))
+                {
+                    found.Add(child);
+                    next.Push(child);
+                }
+            }
+
+            return found;
+        }
+    }
+
+    // Down from the item, with a branch to the left side of each item indented under it.
+    private void AddTreeLine(Place item, List<Place> ends)
+    {
+        if (ends.Count > 0)
+        {
+            var x = ends[0].Left - (Indent / 2);
+            TreeLines.Add($"M{x} {item.Middle + (ItemHeight / 2)}V{ends[^1].Middle}" + string.Concat(ends.Select(e => $"M{x} {e.Middle}H{e.Left}")));
+        }
+    }
+
+    // Links of items that are not on the map end at the box that hides them.
+    private void Hide(IEnumerable<Item> items, Place at)
+    {
+        foreach (var item in items)
+        {
+            _hidden[item.Id] = at;
         }
     }
 
     /// <returns>The height the item takes, with its labels and everything opened on its right.</returns>
-    private int PlaceItem(Item item, Item? under, int depth, int y)
+    private int PlaceItem(Item item, Item? under, Branch? branch, int depth, int y)
     {
         // Indented boxes are narrower, so the right sides stay in line and the links from the next column end at one place.
         var column = X(_data.Column(item.Type));
@@ -203,7 +272,7 @@ public sealed class MapLayout
         var (x, width) = (column + indent, BoxWidth - indent);
 
         var top = y;
-        var nesting = under is null ? null : NestingLinks(item).First(l => l.To.Id == under.Id);
+        var nesting = under is null ? null : _data.NestingLinks(item).First(l => l.To.Id == under.Id);
         foreach (var link in _data.SidewaysFrom(item).Where(l => l != nesting))
         {
             Labels.Add(new SourceLabel(link, _data.Find(link.To.Id)!, x, y, width));
@@ -216,17 +285,11 @@ public sealed class MapLayout
         var shown = _search is null || ProjectData.Matches(item, _search) ? all : [.. all.Where(Visible)];
         var open = shown.Count > 0 && (_state.OpenItems.Contains(item.Id) || (_search is not null && shown.Exists(HasMatch)));
         _items.Add(new ItemBox(
-            item, under, all.Count, open, _data.LinksFrom(item).Any(l => l.Suspect), !open && all.SelectMany(SuspectLinks).Any(), x, y, width));
+            item, under, all.Count, open, _data.LinksFrom(item).Any(l => l.Suspect), !open && all.SelectMany(SuspectLinks).Any(), branch, x, y, width));
 
         // A child of two items is on the map once, next to the first.
         var children = open ? shown.Where(c => !_placed.ContainsKey(c.Id)).ToList() : [];
         return y - top + Math.Max(ItemHeight, children.Count == 0 ? 0 : PlaceGroup(children, y, ChildGap));
-    }
-
-    private IEnumerable<Link> NestingLinks(Item item)
-    {
-        var type = _data.NestingLink(item.Type);
-        return type is null ? [] : _data.LinksFrom(item).Where(l => l.Type == type.Name);
     }
 
     private void PlaceLines(Guid? selected)
@@ -246,17 +309,7 @@ public sealed class MapLayout
         Lines.Reverse(); // highlighted ones last, so they are drawn on top
     }
 
-    // A start-of-chain item in a closed path is represented by that path.
-    private Place? End(Guid id)
-    {
-        if (_placed.TryGetValue(id, out var place))
-        {
-            return place;
-        }
-
-        var item = _data.Find(id)!;
-        return !_data.Parents(item).Any() && _pathMiddles.TryGetValue(item.Path, out var middle) ? new Place(Left, Left, middle) : null;
-    }
+    private Place? End(Guid id) => _placed.GetValueOrDefault(id) ?? _hidden.GetValueOrDefault(id);
 
     // From the left side of one box to the right side of a box in an earlier column, the other way around for a later column,
     // and around the left side for two boxes in the same column.

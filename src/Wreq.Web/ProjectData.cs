@@ -82,6 +82,13 @@ public sealed class ProjectData
     /// </summary>
     public LinkType? NestingLink(string type) => Workflow.Definition.LinkTypes.FirstOrDefault(l => l.From == type && l.To == type);
 
+    /// <summary>The links of an item that place it in the tree of its type, e.g. to the requirements it derives from.</summary>
+    public IEnumerable<Link> NestingLinks(Item item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        return NestingLink(item.Type) is { } type ? LinksFrom(item).Where(l => l.Type == type.Name) : [];
+    }
+
     /// <summary>
     /// The item types that should link to this item when none does, e.g. a requirement without an acceptance criterion.
     /// Only for the start of the chain; empty when something links to the item.

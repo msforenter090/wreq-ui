@@ -61,12 +61,18 @@ button:disabled { opacity: .5; cursor: default; }
 .item.selected { box-shadow: 0 0 0 3px var(--focus); }
 .item .tag { color: var(--bad); font-size: 12px; font-weight: 600; }
 .item.first .tag { padding: 1px 6px; border-radius: 4px; background: #fff; }
+.sheet .has-branch { padding-left: 38px; }
+.sheet .toggle { justify-content: center; padding: 0; background: none; }
+.toggle span { width: 18px; height: 18px; border: 1px solid; border-radius: 3px; font-size: 14px; font-weight: 700; line-height: 15px; text-align: center; }
+.toggle.first:hover span { background: #fff; color: var(--blue); }
+.toggle.later:hover span { background: var(--ink); color: #fff; }
+.tree-line { fill: none; stroke: var(--edge); stroke-width: 1.5; stroke-dasharray: 3 3; }
 .sheet .source { padding: 0 2px; color: var(--blue); font-size: 12px; font-weight: 600; }
 .sheet .source.bad { color: var(--bad); }
 .sheet .source span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sheet .source:hover span { text-decoration: underline; }
 .path { border: 1px solid var(--edge); background: #dfe3ec; font-weight: 700; }
-.note { color: var(--muted); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.note { display: flex; gap: 14px; color: var(--muted); font-size: 13px; font-weight: 600; white-space: nowrap; }
 .note.bad { color: var(--bad); }
 .arrow-label { font-size: 12px; font-weight: 600; line-height: 14px; white-space: nowrap; }
 .others { left: 110px; color: var(--muted); font-size: 13px; max-width: 720px; }

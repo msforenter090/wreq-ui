@@ -22,6 +22,10 @@
                     {
                         <path class="type-arrow" d="@arrow.Path" marker-end="url(#arrow-plain)"></path>
                     }
+                    @foreach (var line in map.TreeLines)
+                    {
+                        <path class="tree-line" d="@line"></path>
+                    }
                     @foreach (var line in map.Lines)
                     {
                         var kind = line.Suspect ? "suspect" : line.Highlighted ? "on" : "plain";
@@ -67,7 +71,7 @@
                 }
                 @foreach (var box in map.Items)
                 {
-                    <button type="button" @key="box.Item.Id" @ref="_boxes[box.Item.Id]" class="item @Tone(box.Item.Type) @(box.Suspect ? "suspect" : "") @(box.Item.Id == Selected ? "selected" : "")"
+                    <button type="button" @key="box.Item.Id" @ref="_boxes[box.Item.Id]" class="item @Tone(box.Item.Type) @(box.Suspect ? "suspect" : "") @(box.Item.Id == Selected ? "selected" : "") @(box.Branch is null ? "" : "has-branch")"
                             aria-expanded="@(box.Children == 0 ? null : box.Open ? "true" : "false")" aria-pressed="@(box.Item.Id == Selected ? "true" : "false")"
                             style="@At(box.X, box.Y, box.Width, MapLayout.ItemHeight)" @onclick="() => ClickAsync(box)">
                         <span class="title" title="@Tooltip(box)">@box.Item.Title</span>
@@ -76,9 +80,22 @@
                             <span class="tag">suspect</span>
                         }
                     </button>
-                    @if (!box.Open && Note(box) is { } note)
+                    @if (box.Branch is { } branch)
                     {
-                        <span class="note @(note.Bad ? "bad" : "")" style="@Beside(box.X + box.Width, box.Y, MapLayout.ItemHeight)">@note.Text</span>
+                        <button type="button" @key="(box.Item.Id, 1)" class="toggle @Tone(box.Item.Type)" aria-expanded="@(branch.Open ? "true" : "false")"
+                                aria-label="@($"Items indented under {box.Item.Title}")" style="@At(box.X, box.Y, MapLayout.ToggleWidth, MapLayout.ItemHeight)"
+                                @onclick="() => State.ToggleBranch(box.Item.Id)"><span>@(branch.Open ? "−" : "+")</span></button>
+                    }
+                    var notes = Notes(box);
+                    @if (notes.Count > 0)
+                    {
+                        @* Links from the next column end at the middle of an open item, so its note stays above them. *@
+                        <span class="note" style="@Beside(box.X + box.Width, box.Y, box.Open ? 24 : MapLayout.ItemHeight)">
+                            @foreach (var note in notes)
+                            {
+                                <span class="@(note.Bad ? "bad" : "")" title="@note.Tooltip">@note.Text</span>
+                            }
+                        </span>
                     }
                 }
                 @if (map.Paths.Count == 0)
@@ -133,15 +150,29 @@
         await OnSelect.InvokeAsync(box.Item.Id);
     }
 
-    private (string Text, bool Bad)? Note(ItemBox box)
+    // What a closed item and a closed branch hide.
+    private List<(string Text, bool Bad, string? Tooltip)> Notes(ItemBox box)
     {
-        if (box.Children > 0)
+        var notes = new List<(string, bool, string?)>();
+        if (!box.Open && box.Children > 0)
         {
-            return ($"{box.Children} linked{(box.SuspectBelow ? ", suspect" : "")}", box.SuspectBelow);
+            notes.Add(($"{box.Children} linked{(box.SuspectBelow ? ", suspect" : "")}", box.SuspectBelow, null));
+        }
+        else if (Data.MissingTypes(box.Item) is { Count: > 0 } missing)
+        {
+            notes.Add(($"No {string.Join(" or ", missing.Select(ProjectData.Words)).ToLowerInvariant()}", true, null));
         }
 
-        var missing = Data.MissingTypes(box.Item);
-        return missing.Count == 0 ? null : ($"No {string.Join(" or ", missing.Select(ProjectData.Words)).ToLowerInvariant()}", true);
+        if (box.Branch is { Open: false } branch)
+        {
+            var count = LinkWords.Below(Data.NestingLink(box.Item.Type)!, branch.Count);
+            var suspects = $"{branch.Suspects} suspect";
+            var all = branch.Suspects == 0 ? count : $"{count}, {suspects}";
+            // Beside an open item there is only room for one of the two.
+            notes.Add((box.Open && branch.Suspects > 0 ? suspects : all, branch.Suspects > 0, $"Hidden in the closed branch: {all}"));
+        }
+
+        return notes;
     }
 
     // Says what the indenting means, in the words of the workflow: "An indented item derives from the one above it."

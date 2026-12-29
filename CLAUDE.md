@@ -31,9 +31,11 @@ repository. Read-only for now. See `README.md` for what it does and how to run i
   `Api/ApiModels.cs`
 - Take item types, fields and links from the project's workflow; never hard-code names like `requirement`. The one exception is
   `LinkWords`: clearer panel headings for link types it knows (`derivesFrom`), and the link type's own words for all others
-- The map draws no lines between items in the same column, because they cross each other. The first link type a workflow declares
-  from an item type to itself (`derivesFrom`) indents an item under its source when both are in the same path; every other such
-  link is a label above the item
+- The map draws no arrows between items in the same column, because they cross each other. The first link type a workflow declares
+  from an item type to itself (`derivesFrom`) indents an item under its source when both are in the same path, with the dashed
+  lines of a tree; every other such link is a label above the item
+- Whatever is closed on the map (path, item, branch) says how much it hides, and how much of that is suspect. Selecting an item
+  opens everything above it (`MapState.Reveal`), and a search ignores what is closed
 - Show item text through `MarkdownRenderer` only: it drops raw HTML, images and unsafe links
 - The address holds the view, selected item, path, type and search. Blazor redraws a page only when a parameter changes, so read
   these as page parameters, not from `NavigationManager.Uri`
