@@ -1,0 +1,57 @@
+@page "/sign-in"
+@using Microsoft.AspNetCore.Authorization
+@using Wreq.Web.Session
+@attribute [AllowAnonymous]
+@* A page of the old kind: only the answer to a request can carry a cookie. *@
+@attribute [ExcludeFromInteractiveRouting]
+@inject IWreqApi Api
+@inject NavigationManager Navigation
+
+<PageTitle>Sign in - wreq</PageTitle>
+<header class="top"><a class="brand" href="/">wreq</a><ThemeButton /></header>
+<main class="page narrow">
+    <h1>Sign in</h1>
+    <form class="card" method="post" @formname="sign-in" @onsubmit="SignInAsync">
+        <AntiforgeryToken />
+        <div class="field">
+            <label for="email">Email address</label>
+            <input id="email" name="email" type="email" autocomplete="username" required autofocus="@(Email is null)" value="@Email">
+        </div>
+        <div class="field">
+            <label for="password">Password</label>
+            <input id="password" name="password" type="password" autocomplete="current-password" required autofocus="@(Email is not null)">
+        </div>
+        @if (_error is not null)
+        {
+            <p class="bad" role="alert">@_error</p>
+        }
+        <div class="buttons"><button type="submit" class="button primary">Sign in</button></div>
+    </form>
+    <p class="hint">Whoever runs wreq adds users and sets forgotten passwords, with the commands <code>add-user</code> and <code>set-password</code> of the API.</p>
+</main>
+
+@code {
+    private string? _error;
+
+    [CascadingParameter] private HttpContext Http { get; set; } = null!;
+
+    [SupplyParameterFromQuery(Name = "ReturnUrl")] private string? ReturnUrl { get; set; }
+
+    [SupplyParameterFromForm(Name = "email", FormName = "sign-in")] private string? Email { get; set; }
+
+    [SupplyParameterFromForm(Name = "password", FormName = "sign-in")] private string? Password { get; set; }
+
+    private async Task SignInAsync()
+    {
+        try
+        {
+            var email = Email?.Trim() ?? "";
+            await Http.SetSessionAsync((await Api.SignInAsync(email, Password ?? "")).ToPrincipal(email));
+            Navigation.NavigateTo(SessionCookie.LocalAddress(ReturnUrl));
+        }
+        catch (WreqApiException ex)
+        {
+            _error = ex.Message;
+        }
+    }
+}

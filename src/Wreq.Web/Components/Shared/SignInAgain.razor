@@ -1,0 +1,85 @@
+@using Wreq.Web.Session
+@inject ApiSession Session
+@inject IWreqApi Api
+@implements IDisposable
+
+@* The page stays as it is, but cannot be used while the box is open. *@
+<div class="under" inert="@Session.HasEnded">@ChildContent</div>
+@if (Session.HasEnded)
+{
+    <div class="over" role="dialog" aria-modal="true" aria-labelledby="again-title">
+        <form class="card" @onsubmit="SignInAsync">
+            <h2 id="again-title">Your sign-in has ended</h2>
+            <p>Sign in again to go on. Nothing on this page is lost.</p>
+            <div class="field">
+                <label for="again-email">Email address</label>
+                <input id="again-email" type="email" autocomplete="username" readonly value="@_email">
+            </div>
+            <div class="field">
+                <label for="again-password">Password</label>
+                <input id="again-password" type="password" autocomplete="current-password" @ref="_input" disabled="@_busy" @bind="_password" @bind:event="oninput">
+            </div>
+            @if (_error is not null)
+            {
+                <p class="bad" role="alert">@_error</p>
+            }
+            <div class="buttons">
+                <button type="submit" class="button primary" disabled="@_busy">@(_busy ? "Signing in…" : "Sign in")</button>
+                <button type="button" class="button" disabled="@_busy" @onclick="Session.GiveUp">Not now</button>
+            </div>
+        </form>
+    </div>
+}
+
+@code {
+    private ElementReference _input;
+    private string _email = "";
+    private string _password = "";
+    private string? _error;
+    private bool _busy;
+    private bool _focus;
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    protected override void OnInitialized() => Session.Changed += Redraw;
+
+    public void Dispose() => Session.Changed -= Redraw;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focus)
+        {
+            _focus = false;
+            await _input.FocusAsync();
+        }
+    }
+
+    private void Redraw() => _ = InvokeAsync(async () =>
+    {
+        (_password, _error, _focus) = ("", null, Session.HasEnded);
+        (_, _email) = await Session.GetUserAsync();
+        StateHasChanged();
+    });
+
+    private async Task SignInAsync()
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        (_busy, _error) = (true, null);
+        try
+        {
+            await Session.RenewAsync(await Api.SignInAsync(_email, _password));
+        }
+        catch (WreqApiException ex)
+        {
+            (_error, _password, _focus) = (ex.Message, "", true);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

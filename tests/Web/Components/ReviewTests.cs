@@ -27,6 +27,7 @@ public class ReviewTests : BunitContext
 
     public ReviewTests()
     {
+        this.AddSignedInUser();
         Services.AddSingleton(_api);
         _pathLink = Link("verifies", _byPath, _search, suspect: true);
         _textLink = Link("verifies", _byText, _search, suspect: true);

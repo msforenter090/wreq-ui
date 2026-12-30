@@ -1,12 +1,30 @@
 using System.Globalization;
 using System.Net;
+using System.Net.Http.Headers;
 using System.Text.Json;
+using Wreq.Web.Session;
 
 namespace Wreq.Web.Api;
 
 /// <summary>The part of the wreq API the UI uses. Every method throws <see cref="WreqApiException"/> when it fails.</summary>
 public interface IWreqApi
 {
+    /// <summary>Fails with <see cref="HttpStatusCode.Unauthorized"/> when the address or the password is wrong.</summary>
+    Task<SignIn> SignInAsync(string email, string password, CancellationToken ct = default);
+
+    /// <summary>Ends the sign-in this token belongs to.</summary>
+    Task SignOutAsync(string token, CancellationToken ct = default);
+
+    /// <summary>Ends all sign-ins of the user, also the one of this page.</summary>
+    Task ChangePasswordAsync(PasswordChange change, CancellationToken ct = default);
+
+    /// <summary>The user's tokens for AI agents, oldest first, also those that have ended.</summary>
+    Task<IReadOnlyList<AgentToken>> GetTokensAsync(CancellationToken ct = default);
+
+    Task<NewAgentToken> CreateTokenAsync(NewToken token, CancellationToken ct = default);
+
+    Task WithdrawTokenAsync(Guid id, CancellationToken ct = default);
+
     Task<IReadOnlyList<Project>> GetProjectsAsync(CancellationToken ct = default);
 
     /// <summary>Fails with the code <c>project.keyTaken</c> when another project has the key.</summary>
@@ -65,8 +83,26 @@ public sealed class WreqApiException(string message, HttpStatusCode? status = nu
     public IReadOnlyDictionary<string, string[]> Errors { get; init; } = new Dictionary<string, string[]>();
 }
 
-public sealed class WreqApi(HttpClient http) : IWreqApi
+public sealed class WreqApi(HttpClient http, ApiSession session) : IWreqApi
 {
+    public Task<SignIn> SignInAsync(string email, string password, CancellationToken ct = default) =>
+        SendOnceAsync(HttpMethod.Post, "sign-in", new { email, password }, null, ReadAsync<SignIn>, ct);
+
+    public Task SignOutAsync(string token, CancellationToken ct = default) =>
+        SendOnceAsync(HttpMethod.Post, "sign-out", null, token, Nothing, ct);
+
+    public Task ChangePasswordAsync(PasswordChange change, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Put, "account/password", change, Nothing, ct);
+
+    public async Task<IReadOnlyList<AgentToken>> GetTokensAsync(CancellationToken ct = default) =>
+        await GetAsync<List<AgentToken>>("account/tokens", ct);
+
+    public Task<NewAgentToken> CreateTokenAsync(NewToken token, CancellationToken ct = default) =>
+        SendAsync<NewAgentToken>(HttpMethod.Post, "account/tokens", token, ct);
+
+    public Task WithdrawTokenAsync(Guid id, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Delete, $"account/tokens/{id}", null, Nothing, ct);
+
     public async Task<IReadOnlyList<Project>> GetProjectsAsync(CancellationToken ct = default) =>
         await GetAsync<List<Project>>("projects", ct);
 
@@ -74,7 +110,7 @@ public sealed class WreqApi(HttpClient http) : IWreqApi
         SendAsync<Project>(HttpMethod.Post, "projects", project, ct);
 
     public Task DeleteProjectAsync(string projectKey, CancellationToken ct = default) =>
-        SendAsync(HttpMethod.Delete, $"projects/{Uri.EscapeDataString(projectKey)}", null, _ => Task.FromResult(true), ct);
+        SendAsync(HttpMethod.Delete, $"projects/{Uri.EscapeDataString(projectKey)}", null, Nothing, ct);
 
     public async Task<IReadOnlyList<WorkflowReference>> GetWorkflowsAsync(CancellationToken ct = default) =>
         await GetAsync<List<WorkflowReference>>("workflows", ct);
@@ -113,24 +149,51 @@ public sealed class WreqApi(HttpClient http) : IWreqApi
         SendAsync<Link>(HttpMethod.Post, $"projects/{Uri.EscapeDataString(projectKey)}/links", link, ct);
 
     public Task RemoveLinkAsync(string projectKey, Guid id, CancellationToken ct = default) =>
-        SendAsync(HttpMethod.Delete, $"projects/{Uri.EscapeDataString(projectKey)}/links/{id}", null, _ => Task.FromResult(true), ct);
+        SendAsync(HttpMethod.Delete, $"projects/{Uri.EscapeDataString(projectKey)}/links/{id}", null, Nothing, ct);
 
     private static string ItemPath(string projectKey, Guid id) => $"projects/{Uri.EscapeDataString(projectKey)}/items/{id}";
 
     private Task<T> GetAsync<T>(string path, CancellationToken ct) => SendAsync<T>(HttpMethod.Get, path, null, ct);
 
     private Task<T> SendAsync<T>(HttpMethod method, string path, object? body, CancellationToken ct) =>
-        SendAsync(method, path, body, async response => await response.Content.ReadFromJsonAsync<T>(ct)
-            ?? throw new WreqApiException("The API sent an empty answer.", response.StatusCode), ct);
+        SendAsync(method, path, body, ReadAsync<T>, ct);
 
-    private async Task<T> SendAsync<T>(HttpMethod method, string path, object? body, Func<HttpResponseMessage, Task<T>> read, CancellationToken ct)
+    private static async Task<T> ReadAsync<T>(HttpResponseMessage response, CancellationToken ct) =>
+        await response.Content.ReadFromJsonAsync<T>(ct) ?? throw new WreqApiException("The API sent an empty answer.", response.StatusCode);
+
+    private static Task<bool> Nothing(HttpResponseMessage response, CancellationToken ct) => Task.FromResult(true);
+
+    // When the sign-in has ended, the request waits until the user has signed in again and is sent once more.
+    private async Task<T> SendAsync<T>(
+        HttpMethod method, string path, object? body, Func<HttpResponseMessage, CancellationToken, Task<T>> read, CancellationToken ct)
+    {
+        while (true)
+        {
+            var token = await session.GetTokenAsync();
+            try
+            {
+                return await SendOnceAsync(method, path, body, token, read, ct);
+            }
+            catch (WreqApiException ex) when (ex.Status == HttpStatusCode.Unauthorized)
+            {
+                if (!await session.WaitForSignInAsync(token).WaitAsync(ct))
+                {
+                    throw new WreqApiException("You are no longer signed in.", ex.Status, ex);
+                }
+            }
+        }
+    }
+
+    private async Task<T> SendOnceAsync<T>(
+        HttpMethod method, string path, object? body, string? token, Func<HttpResponseMessage, CancellationToken, Task<T>> read, CancellationToken ct)
     {
         try
         {
             using var request = new HttpRequestMessage(method, new Uri(path, UriKind.Relative));
             request.Content = body is null ? null : JsonContent.Create(body, body.GetType());
+            request.Headers.Authorization = token is null ? null : new AuthenticationHeaderValue("Bearer", token);
             using var response = await http.SendAsync(request, ct);
-            return response.IsSuccessStatusCode ? await read(response) : throw await FailureAsync(response, ct);
+            return response.IsSuccessStatusCode ? await read(response, ct) : throw await FailureAsync(response, ct);
         }
         catch (HttpRequestException ex)
         {

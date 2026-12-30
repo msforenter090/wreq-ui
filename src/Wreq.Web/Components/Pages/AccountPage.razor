@@ -1,0 +1,18 @@
+@page "/account"
+@using Wreq.Web.Session
+@inject ApiSession Session
+
+<PageTitle>Account - wreq</PageTitle>
+<header class="top"><a class="brand" href="/">wreq</a><UserMenu /><ThemeButton /></header>
+<main class="page">
+    <h1>@_user.Name</h1>
+    <p class="hint">@_user.Email</p>
+    <AgentTokens />
+    <PasswordForm />
+</main>
+
+@code {
+    private (string Name, string Email) _user = ("", "");
+
+    protected override async Task OnInitializedAsync() => _user = await Session.GetUserAsync();
+}

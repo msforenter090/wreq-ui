@@ -20,6 +20,7 @@ public class PageTests : BunitContext
 
     public PageTests()
     {
+        this.AddSignedInUser();
         Services.AddSingleton(_api);
         _api.GetProjectsAsync(Arg.Any<CancellationToken>())
             .Returns([new Project("WREQ", "wreq", new WorkflowReference("default", 1), DateTime.UnixEpoch)]);

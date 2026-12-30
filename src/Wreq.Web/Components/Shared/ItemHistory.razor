@@ -14,7 +14,7 @@ else
             <button type="button" class="tall" @key="version.Version" aria-pressed="@(version.Version == to ? "true" : "false")" @onclick="() => ShowAsync(Before(version.Version), version.Version)">
                 <strong>Version @version.Version</strong>
                 <span>@version.Status, @version.CreatedAtUtc.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) UTC</span>
-                <span>@version.CreatedBy</span>
+                <span>@version.CreatedBy.Name</span>
             </button>
         }
     </nav>

@@ -23,6 +23,7 @@ public class EditingTests : BunitContext
 
     public EditingTests()
     {
+        this.AddSignedInUser();
         Services.AddSingleton(_api);
         _verifies = Link("verifies", _criterion, _requirement);
         _api.GetWorkflowAsync("WREQ", Arg.Any<CancellationToken>()).Returns(Workflow);

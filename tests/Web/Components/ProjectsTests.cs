@@ -19,6 +19,7 @@ public class ProjectsTests : BunitContext
 
     public ProjectsTests()
     {
+        this.AddSignedInUser();
         Services.AddSingleton(_api);
         _api.GetProjectsAsync(Arg.Any<CancellationToken>()).Returns([_wreq, _shop]);
         _api.GetWorkflowsAsync(Arg.Any<CancellationToken>()).Returns([new WorkflowReference("default", 1), new WorkflowReference("default", 2)]);
@@ -37,7 +38,7 @@ public class ProjectsTests : BunitContext
 
         page.Find("#project-name").Input("Shop");
         page.Find("#project-key").Input(" SHOP ");
-        page.Find("form").Submit();
+        page.Find(".page form").Submit();
 
         await _api.Received(1).CreateProjectAsync(new NewProject("SHOP", "Shop", new WorkflowReference("default", 2)), Arg.Any<CancellationToken>());
         Assert.EndsWith("/projects/SHOP", Services.GetRequiredService<NavigationManager>().Uri, StringComparison.Ordinal);
@@ -52,12 +53,12 @@ public class ProjectsTests : BunitContext
         var page = OpenForm();
         Assert.Equal(["Choose one", "default, version 1", "other, version 3"], page.FindAll("#project-workflow option").Select(o => o.TextContent));
 
-        page.Find("form").Submit();
+        page.Find(".page form").Submit();
         await _api.Received(1).CreateProjectAsync(new NewProject("", "", null), Arg.Any<CancellationToken>());
         Assert.Equal("Required.", page.Find("#project-workflowName-errors").TextContent.Trim());
 
         page.Find("#project-workflow").Change("other");
-        page.Find("form").Submit();
+        page.Find(".page form").Submit();
         await _api.Received(1).CreateProjectAsync(new NewProject("", "", new WorkflowReference("other", 3)), Arg.Any<CancellationToken>());
     }
 
@@ -74,7 +75,7 @@ public class ProjectsTests : BunitContext
 
         page.Find("#project-name").Input("Shop");
         page.Find("#project-key").Input("shop");
-        page.Find("form").Submit();
+        page.Find(".page form").Submit();
 
         Assert.Equal("No good.", page.Find("#project-key-errors").TextContent.Trim());
         Assert.Equal("project-key-errors", page.Find("#project-key").GetAttribute("aria-describedby"));
@@ -88,10 +89,10 @@ public class ProjectsTests : BunitContext
         _api.CreateProjectAsync(Arg.Any<NewProject>(), Arg.Any<CancellationToken>()).ThrowsAsync(new WreqApiException("Cannot reach the wreq API."));
         var page = OpenForm();
 
-        page.Find("form").Submit();
+        page.Find(".page form").Submit();
 
         Assert.Equal("Not created. Cannot reach the wreq API.", page.Find("[role=alert]").TextContent);
-        Assert.False(page.Find("form [type=submit]").HasAttribute("disabled"));
+        Assert.False(page.Find(".page form [type=submit]").HasAttribute("disabled"));
     }
 
     // AC-60
@@ -101,10 +102,10 @@ public class ProjectsTests : BunitContext
         _api.GetWorkflowsAsync(Arg.Any<CancellationToken>()).Returns([]);
         var page = OpenForm();
 
-        Assert.Contains("seed-workflow", page.Find("form").TextContent, StringComparison.Ordinal);
-        Assert.Empty(page.FindAll("form [type=submit]"));
+        Assert.Contains("seed-workflow", page.Find(".page form").TextContent, StringComparison.Ordinal);
+        Assert.Empty(page.FindAll(".page form [type=submit]"));
 
-        page.Find("form").Submit();
+        page.Find(".page form").Submit();
         await _api.DidNotReceive().CreateProjectAsync(Arg.Any<NewProject>(), Arg.Any<CancellationToken>());
     }
 
@@ -116,7 +117,7 @@ public class ProjectsTests : BunitContext
         _api.GetProjectsAsync(Arg.Any<CancellationToken>()).Returns([_wreq]);
 
         page.Find("#delete-key").Input("SHOP");
-        page.Find("form").Submit();
+        page.Find(".page form").Submit();
 
         await _api.Received(1).DeleteProjectAsync("SHOP", Arg.Any<CancellationToken>());
         Assert.Equal(["wreq"], page.FindAll(".projects strong").Select(e => e.TextContent));
@@ -134,8 +135,8 @@ public class ProjectsTests : BunitContext
 
         page.Find("#delete-key").Input(typed);
 
-        Assert.True(page.Find("form [type=submit]").HasAttribute("disabled"));
-        page.Find("form").Submit();
+        Assert.True(page.Find(".page form [type=submit]").HasAttribute("disabled"));
+        page.Find(".page form").Submit();
         await _api.DidNotReceive().DeleteProjectAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
 
@@ -147,7 +148,7 @@ public class ProjectsTests : BunitContext
         _api.GetProjectsAsync(Arg.Any<CancellationToken>()).Returns([_wreq]);
 
         page.Find("#delete-key").Input("SHOP");
-        page.Find("form").Submit();
+        page.Find(".page form").Submit();
 
         Assert.Empty(page.FindAll("[role=alert]"));
         Assert.Single(page.FindAll(".projects li"));
@@ -160,7 +161,7 @@ public class ProjectsTests : BunitContext
         var page = OpenDeletion();
 
         page.Find("#delete-key").Input("SHOP");
-        page.Find("form").Submit();
+        page.Find(".page form").Submit();
 
         Assert.Equal("Not deleted. Cannot reach the wreq API.", page.Find("[role=alert]").TextContent);
         Assert.Equal(2, page.FindAll(".projects li").Count);
@@ -172,13 +173,13 @@ public class ProjectsTests : BunitContext
     {
         var page = OpenDeletion();
         Click(page, "New project");
-        Assert.Equal("New project", Assert.Single(page.FindAll("form")).GetAttribute("aria-label"));
+        Assert.Equal("New project", Assert.Single(page.FindAll(".page form")).GetAttribute("aria-label"));
 
         page.Find("[aria-label='Delete wreq']").Click();
-        Assert.Equal("Delete wreq", Assert.Single(page.FindAll("form")).GetAttribute("aria-label"));
+        Assert.Equal("Delete wreq", Assert.Single(page.FindAll(".page form")).GetAttribute("aria-label"));
 
         Click(page, "Keep it");
-        Assert.Empty(page.FindAll("form"));
+        Assert.Empty(page.FindAll(".page form"));
     }
 
     private static WreqApiException Refused(string place, string message) =>
