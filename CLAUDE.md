@@ -3,6 +3,15 @@
 The web UI of wreq (requirements management). A separate program that only talks to the wreq API, whose code is in its own
 repository (https://github.com/msforenter090/wreq). See `README.md` for what it does and how to run it.
 
+## Look up the requirements first
+- Before you change behaviour, find the requirement and its acceptance criteria with the tools of the `wreq` MCP server, project `WREQUI`:
+  `search_items` with a few words, then `get_item` with the id it gives. `describe_project` shows the types, statuses and paths to
+  filter by. The tools only read. What the API itself must do is in project `WREQ`
+- The server is part of the wreq API (http://localhost:5080/mcp) and set up in `.mcp.json`. If its tools are missing, ask the user to
+  start the API (`dotnet run --project src/Wreq.Api` in the wreq repository) and to reconnect `wreq` in `/mcp`
+- Without it, read `examples/wreq-ui/seed.yaml` and `examples/wreq-ui/requirements/` in the wreq repository. These files are also where the
+  requirements of this UI are changed
+
 ## Scope
 - Done: project list with creating and deleting projects, map, 3D view and item list of a project with search, a details panel, a reading view for longer texts,
   creating and editing items with a live Markdown preview, status changes, adding and removing links, reviewing suspect links,

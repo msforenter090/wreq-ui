@@ -57,6 +57,19 @@ yet, so do not expose it to a network.
 
 Tests: `dotnet test`
 
+## Requirements for AI agents
+
+The requirements of this UI are in wreq, in the example project `WREQUI`, and Claude Code can read them through wreq's MCP server
+while it works on the code:
+
+1. Start the wreq API, and leave it running
+2. Start `claude` in this folder. It finds the server in `.mcp.json` and asks whether to use it: allow it
+3. Type `/mcp` to check: `wreq` is listed as connected, with 5 tools
+4. Ask, for example, "What does WREQUI require for deleting a project?"
+
+If the API runs at another address, change it in `.mcp.json` too. More about the server, and how to connect other programs:
+[wreq](https://github.com/msforenter090/wreq#use-it-from-an-ai-agent).
+
 ## Libraries in this repository
 
 The 3D view uses [3d-force-graph](https://github.com/vasturiano/3d-force-graph) 1.80.3 and, for the glow,
