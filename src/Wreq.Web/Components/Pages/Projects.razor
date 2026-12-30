@@ -1,10 +1,22 @@
 @page "/"
 @inject IWreqApi Api
+@inject NavigationManager Navigation
 
 <PageTitle>Projects - wreq</PageTitle>
 <header class="top"><a class="brand" href="/">wreq</a><ThemeButton /></header>
 <main class="page">
-    <h1>Projects</h1>
+    <div class="top-line">
+        <h1>Projects</h1>
+        @if (_projects is not null && _error is null && !_creating)
+        {
+            <button type="button" class="button primary" @onclick="StartNew">New project</button>
+        }
+    </div>
+    <p role="status">@_message</p>
+    @if (_creating)
+    {
+        <ProjectForm OnCreated="Open" OnClose="() => _creating = false" />
+    }
     @if (_error is not null)
     {
         <ErrorBox Message="@_error" Retry="LoadAsync" />
@@ -15,18 +27,26 @@
     }
     else if (_projects.Count == 0)
     {
-        <p>There are no projects yet. Create one through the API, or load the example with the <code>seed-workflow</code> and <code>seed-data</code> commands.</p>
+        <p>There are no projects yet. Create one with "New project", or load the examples with the <code>seed-workflow</code> and <code>seed-data</code> commands of the API.</p>
     }
     else
     {
         <ul class="projects">
             @foreach (var project in _projects)
             {
-                <li>
-                    <a href="@($"/projects/{Uri.EscapeDataString(project.Key)}")">
+                <li @key="project.Key">
+                    <a href="@Address(project)">
                         <strong>@project.Name</strong>
                         <span>@project.Key, workflow @project.Workflow.Name version @project.Workflow.Version</span>
                     </a>
+                    @if (_deleting == project.Key)
+                    {
+                        <ProjectDeletion Project="project" OnDeleted="() => ShowDeletedAsync(project)" OnClose="() => _deleting = null" />
+                    }
+                    else
+                    {
+                        <button type="button" class="link remove" aria-label="@($"Delete {project.Name}")" @onclick="() => StartDeleting(project)">Delete</button>
+                    }
                 </li>
             }
         </ul>
@@ -36,6 +56,11 @@
 @code {
     private IReadOnlyList<Project>? _projects;
     private string? _error;
+    private string? _message;
+
+    // At most one of the two forms is open: the one for a new project, or the one to delete the project with this key.
+    private bool _creating;
+    private string? _deleting;
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
@@ -51,4 +76,18 @@
             _error = ex.Message;
         }
     }
+
+    private void StartNew() => (_creating, _deleting, _message) = (true, null, null);
+
+    private void StartDeleting(Project project) => (_creating, _deleting, _message) = (false, project.Key, null);
+
+    private void Open(Project project) => Navigation.NavigateTo(Address(project));
+
+    private async Task ShowDeletedAsync(Project project)
+    {
+        (_deleting, _message) = (null, $"{project.Name} is deleted.");
+        await LoadAsync();
+    }
+
+    private static string Address(Project project) => $"/projects/{Uri.EscapeDataString(project.Key)}";
 }

@@ -4,10 +4,10 @@ The web UI of wreq (requirements management). A separate program that only talks
 repository (https://github.com/msforenter090/wreq). See `README.md` for what it does and how to run it.
 
 ## Scope
-- Done: project list, map, 3D view and item list of a project with search, a details panel, a reading view for longer texts,
+- Done: project list with creating and deleting projects, map, 3D view and item list of a project with search, a details panel, a reading view for longer texts,
   creating and editing items with a live Markdown preview, status changes, adding and removing links, reviewing suspect links,
   version history
-- Not possible yet: deleting items (the API cannot), creating projects, uploading workflows
+- Not possible yet: deleting items (the API cannot), uploading workflows
 - Later: login, access for clients, baselines, bringing back an old version
 
 ## Stack
@@ -24,7 +24,7 @@ repository (https://github.com/msforenter090/wreq). See `README.md` for what it 
   `wwwroot/preview.js`, which scrolls the preview along with the text beside it. `wwwroot/lib` has unchanged copies of the
   libraries it needs: never edit them, and update both the files and the versions in `README.md`
 - `tests/Web` (project `Wreq.Web.Tests`): map layout, API client and Markdown unit tests, and page tests (bUnit) with `IWreqApi`
-  mocked (`PageTests` for reading, `EditingTests` for writing, `HistoryTests`, `ReviewTests`). Page tests render `Routes`, so that navigation goes through the router as in the browser
+  mocked (`PageTests` for reading, `EditingTests` for writing items, `ProjectsTests`, `HistoryTests`, `ReviewTests`). Page tests render `Routes`, so that navigation goes through the router as in the browser
 
 ## Commands
 - Build: `dotnet build`; test: `dotnet test`

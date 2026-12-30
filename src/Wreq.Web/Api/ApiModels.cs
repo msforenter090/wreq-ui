@@ -7,6 +7,9 @@ public sealed record Project(string Key, string Name, WorkflowReference Workflow
 
 public sealed record WorkflowReference(string Name, int Version);
 
+/// <param name="Workflow">The version the project keeps from then on. Null when none was chosen; the API then says it is missing.</param>
+public sealed record NewProject(string Key, string Name, WorkflowReference? Workflow);
+
 public sealed record ProjectWorkflow(string Name, int Version, WorkflowDefinition Definition);
 
 public sealed record WorkflowDefinition(IReadOnlyList<ItemType> ItemTypes, IReadOnlyList<LinkType> LinkTypes);

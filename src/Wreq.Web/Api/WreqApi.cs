@@ -9,6 +9,15 @@ public interface IWreqApi
 {
     Task<IReadOnlyList<Project>> GetProjectsAsync(CancellationToken ct = default);
 
+    /// <summary>Fails with the code <c>project.keyTaken</c> when another project has the key.</summary>
+    Task<Project> CreateProjectAsync(NewProject project, CancellationToken ct = default);
+
+    /// <summary>Deletes the project with its items, their versions and links, for good.</summary>
+    Task DeleteProjectAsync(string projectKey, CancellationToken ct = default);
+
+    /// <summary>All versions of all stored workflows.</summary>
+    Task<IReadOnlyList<WorkflowReference>> GetWorkflowsAsync(CancellationToken ct = default);
+
     Task<ProjectWorkflow> GetWorkflowAsync(string projectKey, CancellationToken ct = default);
 
     Task<IReadOnlyList<Item>> GetItemsAsync(string projectKey, CancellationToken ct = default);
@@ -60,6 +69,15 @@ public sealed class WreqApi(HttpClient http) : IWreqApi
 {
     public async Task<IReadOnlyList<Project>> GetProjectsAsync(CancellationToken ct = default) =>
         await GetAsync<List<Project>>("projects", ct);
+
+    public Task<Project> CreateProjectAsync(NewProject project, CancellationToken ct = default) =>
+        SendAsync<Project>(HttpMethod.Post, "projects", project, ct);
+
+    public Task DeleteProjectAsync(string projectKey, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Delete, $"projects/{Uri.EscapeDataString(projectKey)}", null, _ => Task.FromResult(true), ct);
+
+    public async Task<IReadOnlyList<WorkflowReference>> GetWorkflowsAsync(CancellationToken ct = default) =>
+        await GetAsync<List<WorkflowReference>>("workflows", ct);
 
     public Task<ProjectWorkflow> GetWorkflowAsync(string projectKey, CancellationToken ct = default) =>
         GetAsync<ProjectWorkflow>($"projects/{Uri.EscapeDataString(projectKey)}/workflow", ct);

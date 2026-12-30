@@ -3,7 +3,8 @@
 The web UI of [wreq](https://github.com/msforenter090/wreq), a requirements management platform. It is a separate program that
 only talks to the wreq API.
 
-- **Projects:** the list of projects; a project opens on its map
+- **Projects:** the list of projects; a project opens on its map. A new one needs a name, a key and one of the workflows the API
+  has. Deleting one is permanent, so you type its key to confirm
 - **Map:** the workflow's item types and links on top, and below them the items grouped by path. Open a path, a requirement
   and its acceptance criteria to follow the links. A requirement that derives from another is indented under it, in a
   branch that can be closed; when the other one is in a different path, a label above the requirement names it and takes you

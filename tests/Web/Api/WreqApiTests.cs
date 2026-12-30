@@ -113,6 +113,26 @@ public class WreqApiTests
     }
 
     [Fact]
+    public async Task Projects_are_created_and_deleted_and_workflows_listed()
+    {
+        _handler.Body = """{"key":"SHOP","name":"Shop","workflow":{"name":"default","version":2},"createdAtUtc":"2026-12-30T15:24:42Z"}""";
+        Assert.Equal("SHOP", (await Api.CreateProjectAsync(new NewProject("SHOP", "Shop", new WorkflowReference("default", 2)))).Key);
+        _handler.Body = """[{"name":"default","version":1,"hash":"a","createdAtUtc":"2026-12-30T15:24:42Z"},{"name":"default","version":2,"hash":"b","createdAtUtc":"2026-12-30T15:24:42Z"}]""";
+        Assert.Equal([new WorkflowReference("default", 1), new WorkflowReference("default", 2)], await Api.GetWorkflowsAsync());
+        _handler.Status = HttpStatusCode.NoContent;
+        _handler.Body = "";
+        await Api.DeleteProjectAsync("A/B");
+
+        Assert.Equal(
+            [
+                """POST /projects {"key":"SHOP","name":"Shop","workflow":{"name":"default","version":2}}""",
+                "GET /workflows ",
+                "DELETE /projects/A%2FB ",
+            ],
+            _handler.Sent);
+    }
+
+    [Fact]
     public async Task Refused_values_are_reported_by_place()
     {
         _handler.Status = HttpStatusCode.BadRequest;
