@@ -80,8 +80,9 @@ while it works on the code:
 4. Type `/mcp` to check: `wreq` is listed as connected, with 5 tools
 5. Ask, for example, "What does WREQUI require for deleting a project?"
 
-If the API runs at another address, change it in `.mcp.json` too. More about the server, and how to connect other programs:
-[wreq](https://github.com/msforenter090/wreq#use-it-from-an-ai-agent).
+If the API runs at another address, change it in `.mcp.json` too. If it does not connect, `claude mcp list` says what is wrong, and
+[wreq](https://github.com/msforenter090/wreq#if-it-does-not-connect) what to do about it. More about the server, and how to connect
+other programs: [wreq](https://github.com/msforenter090/wreq#use-it-from-an-ai-agent).
 
 ## Libraries in this repository
 
