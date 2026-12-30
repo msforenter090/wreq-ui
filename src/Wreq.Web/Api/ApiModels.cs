@@ -7,6 +7,9 @@ public sealed record Project(string Key, string Name, WorkflowReference Workflow
 
 public sealed record WorkflowReference(string Name, int Version);
 
+/// <param name="Workflow">The version the project keeps from then on. Null when none was chosen; the API then says it is missing.</param>
+public sealed record NewProject(string Key, string Name, WorkflowReference? Workflow);
+
 public sealed record ProjectWorkflow(string Name, int Version, WorkflowDefinition Definition);
 
 public sealed record WorkflowDefinition(IReadOnlyList<ItemType> ItemTypes, IReadOnlyList<LinkType> LinkTypes);
@@ -46,7 +49,7 @@ public sealed record Item(
 
 /// <summary>One of an item's versions, without its fields.</summary>
 /// <param name="Status">The status it has now, or had when the next version was made.</param>
-public sealed record VersionSummary(int Version, string Status, DateTime CreatedAtUtc, string CreatedBy);
+public sealed record VersionSummary(int Version, string Status, DateTime CreatedAtUtc, User CreatedBy);
 
 /// <param name="Fields">Strings and whole numbers; fields without a value are missing.</param>
 public sealed record ItemVersion(int Version, string Status, IReadOnlyDictionary<string, JsonElement> Fields)
@@ -77,3 +80,19 @@ public sealed record NewLink(string Type, Guid From, Guid To);
 
 /// <param name="Version">The version of the link's target the user has seen.</param>
 public sealed record LinkReview(int Version);
+
+public sealed record User(Guid Id, string Name);
+
+/// <param name="Token">Goes along with every request. Never sent to the browser other than in the encrypted cookie.</param>
+public sealed record SignIn(string Token, User User);
+
+public sealed record PasswordChange(string CurrentPassword, string NewPassword);
+
+/// <summary>A token for an AI agent, without the token itself.</summary>
+public sealed record AgentToken(Guid Id, string Name, DateTime CreatedAtUtc, DateTime? LastUsedAtUtc, DateTime ExpiresAtUtc);
+
+/// <param name="Days">Null to leave it to the API.</param>
+public sealed record NewToken(string Name, int? Days);
+
+/// <param name="Token">The API gives it only this once.</param>
+public sealed record NewAgentToken(string Name, string Token);

@@ -1,0 +1,204 @@
+@inject IWreqApi Api
+@inject IJSRuntime JS
+
+<section aria-labelledby="tokens-title">
+    <div class="top-line">
+        <h2 id="tokens-title">Tokens for AI agents</h2>
+        @if (_tokens is not null && !_creating)
+        {
+            <button type="button" class="button primary" @onclick="StartNew">New token</button>
+        }
+    </div>
+    <p class="hint">An agent such as Claude Code reads the requirements with a token of yours. It cannot change anything.</p>
+    @if (_new is not null)
+    {
+        <div class="notice" role="status">
+            <p><strong>This is the token for @_new.Name.</strong> Copy it now: it is not shown again.</p>
+            <div class="copy">
+                <input id="new-token" readonly aria-label="Token" value="@_new.Token">
+                <button type="button" class="button" @onclick="CopyAsync">@(_copied ? "Copied" : "Copy")</button>
+            </div>
+            <p>Claude Code takes it from the environment variable <code>WREQ_TOKEN</code>. Set it before you start Claude Code:</p>
+            <pre>export WREQ_TOKEN=&lt;token&gt;</pre>
+            <button type="button" class="link" @onclick="() => _new = null">Done</button>
+        </div>
+    }
+    @if (_creating)
+    {
+        <form class="card" aria-label="New token" @onsubmit="CreateAsync">
+            <fieldset disabled="@_saving">
+                <div class="field">
+                    <label for="token-name">Name</label>
+                    <input id="token-name" @ref="_nameInput" autocomplete="off" @bind="_name" @bind:event="oninput">
+                    <p class="hint">What it is for, such as "Claude Code on my laptop".</p>
+                    @Errors("name")
+                </div>
+                <div class="field short">
+                    <label for="token-days">Ends after how many days</label>
+                    <input id="token-days" type="number" min="1" @bind="_days" @bind:event="oninput">
+                    @Errors("days")
+                </div>
+            </fieldset>
+            @if (_formError is not null)
+            {
+                <p class="bad" role="alert">@_formError</p>
+            }
+            <div class="buttons">
+                <button type="submit" class="button primary" disabled="@_saving">@(_saving ? "Creating…" : "Create")</button>
+                <button type="button" class="button" disabled="@_saving" @onclick="() => _creating = false">Cancel</button>
+            </div>
+        </form>
+    }
+    @if (_error is not null)
+    {
+        <ErrorBox Message="@_error" Retry="LoadAsync" />
+    }
+    else if (_tokens is null)
+    {
+        <p>Loading…</p>
+    }
+    else if (_tokens.Count > 0)
+    {
+        <ul class="projects">
+            @foreach (var token in _tokens)
+            {
+                <li @key="token.Id">
+                    <div class="token">
+                        <strong>@token.Name</strong>
+                        <span>@Used(token), <span class="@(HasEnded(token) ? "bad" : null)">@(HasEnded(token) ? "ended" : "ends") on @Day(token.ExpiresAtUtc)</span></span>
+                    </div>
+                    @if (_withdrawing == token.Id)
+                    {
+                        <div class="confirm">
+                            <p>The agent can no longer read anything with it. This cannot be undone.</p>
+                            <button type="button" class="button danger" @onclick="() => WithdrawAsync(token)">Withdraw for good</button>
+                            <button type="button" class="button" @onclick="() => _withdrawing = null">Keep it</button>
+                        </div>
+                    }
+                    else
+                    {
+                        <button type="button" class="link remove" aria-label="@($"Withdraw {token.Name}")" @onclick="() => _withdrawing = token.Id">Withdraw</button>
+                    }
+                </li>
+            }
+        </ul>
+    }
+</section>
+
+@code {
+    private IReadOnlyList<AgentToken>? _tokens;
+    private IReadOnlyDictionary<string, string[]> _errors = new Dictionary<string, string[]>();
+    private ElementReference _nameInput;
+    private NewAgentToken? _new;
+    private Guid? _withdrawing;
+    private string? _error;
+    private string? _formError;
+    private string _name = "";
+    private int? _days;
+    private bool _creating;
+    private bool _focus;
+    private bool _saving;
+    private bool _copied;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focus)
+        {
+            _focus = false;
+            await _nameInput.FocusAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        _error = null;
+        try
+        {
+            _tokens = await Api.GetTokensAsync();
+        }
+        catch (WreqApiException ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private void StartNew()
+    {
+        (_creating, _focus, _new, _copied) = (true, true, null, false);
+        (_name, _days, _formError, _errors) = ("", 90, null, new Dictionary<string, string[]>());
+    }
+
+    private async Task CreateAsync()
+    {
+        if (_saving)
+        {
+            return;
+        }
+
+        (_saving, _formError, _errors) = (true, null, new Dictionary<string, string[]>());
+        try
+        {
+            _new = await Api.CreateTokenAsync(new NewToken(_name, _days));
+            _creating = false;
+        }
+        catch (WreqApiException ex)
+        {
+            (_errors, _formError) = (ex.Errors, ex.Errors.Count > 0 ? null : ex.Message);
+            return;
+        }
+        finally
+        {
+            _saving = false;
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task WithdrawAsync(AgentToken token)
+    {
+        _withdrawing = null;
+        try
+        {
+            await Api.WithdrawTokenAsync(token.Id);
+        }
+        catch (WreqApiException ex) when (ex.Status == System.Net.HttpStatusCode.NotFound)
+        {
+            // Withdrawn on another page already, so it is gone as wanted.
+        }
+        catch (WreqApiException ex)
+        {
+            _error = ex.Message;
+            return;
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task CopyAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", _new!.Token);
+            _copied = true;
+        }
+        catch (JSException)
+        {
+            // The browser does not allow it. The token can still be selected and copied.
+        }
+    }
+
+    private static bool HasEnded(AgentToken token) => token.ExpiresAtUtc <= DateTime.UtcNow;
+
+    private static string Used(AgentToken token) => token.LastUsedAtUtc is { } used ? $"last used on {Day(used)}" : "not used yet";
+
+    private static string Day(DateTime time) => time.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private RenderFragment Errors(string place) => @<text>
+        @foreach (var message in _errors.GetValueOrDefault(place, []))
+        {
+            <p class="bad" role="alert">@message</p>
+        }
+    </text>;
+}

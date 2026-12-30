@@ -5,17 +5,17 @@ namespace Wreq.Web.Tests.Api;
 
 public class WreqApiTests
 {
-    private readonly StubHandler _handler = new();
+    private readonly StubApi _handler = new();
 
-    private WreqApi Api => new(new HttpClient(_handler) { BaseAddress = new Uri("http://api.test/") });
+    private WreqApi Api => new(new HttpClient(_handler) { BaseAddress = new Uri("http://api.test/") }, SignedIn.Session());
 
     [Fact]
     public async Task Items_are_read_with_text_and_number_fields()
     {
         _handler.Body = """
             [{"id":"8023f4df-db9f-47fa-9a0f-4ac941514dc9","type":"requirement","path":"~/a","version":2,"revision":5,"status":"approved",
-              "fields":{"title":"Search","estimate":3},"createdAtUtc":"2026-12-29T15:24:42.082Z","createdBy":"someone",
-              "updatedAtUtc":"2026-12-29T15:24:42.082Z","updatedBy":"someone"}]
+              "fields":{"title":"Search","estimate":3},"createdAtUtc":"2026-12-29T15:24:42.082Z","createdBy":{"id":"00000000-0000-4000-8000-0000000000aa","name":"Ana"},
+              "updatedAtUtc":"2026-12-29T15:24:42.082Z","updatedBy":{"id":"00000000-0000-4000-8000-0000000000aa","name":"Ana"}}]
             """;
 
         var item = Assert.Single(await Api.GetItemsAsync("WREQ"));
@@ -44,10 +44,10 @@ public class WreqApiTests
     public async Task Versions_are_read_as_a_list_and_one_by_one()
     {
         var id = Guid.Parse("8023f4df-db9f-47fa-9a0f-4ac941514dc9");
-        _handler.Body = """[{"version":1,"status":"approved","createdAtUtc":"2026-12-29T15:24:42Z","createdBy":"someone"},{"version":2,"status":"draft","createdAtUtc":"2026-12-30T15:24:42Z","createdBy":"someone"}]""";
-        Assert.Equal([(1, "approved"), (2, "draft")], (await Api.GetVersionsAsync("A/B", id)).Select(v => (v.Version, v.Status)));
+        _handler.Body = """[{"version":1,"status":"approved","createdAtUtc":"2026-12-29T15:24:42Z","createdBy":{"id":"00000000-0000-4000-8000-0000000000aa","name":"Ana"}},{"version":2,"status":"draft","createdAtUtc":"2026-12-30T15:24:42Z","createdBy":{"id":"00000000-0000-4000-8000-0000000000aa","name":"Ana"}}]""";
+        Assert.Equal([(1, "approved", "Ana"), (2, "draft", "Ana")], (await Api.GetVersionsAsync("A/B", id)).Select(v => (v.Version, v.Status, v.CreatedBy.Name)));
 
-        _handler.Body = """{"version":1,"status":"approved","fields":{"title":"Search"},"createdAtUtc":"2026-12-29T15:24:42Z","createdBy":"someone"}""";
+        _handler.Body = """{"version":1,"status":"approved","fields":{"title":"Search"},"createdAtUtc":"2026-12-29T15:24:42Z","createdBy":{"id":"00000000-0000-4000-8000-0000000000aa","name":"Ana"}}""";
         Assert.Equal("Search", (await Api.GetVersionAsync("A/B", id, 1)).Fields["title"].GetString());
 
         Assert.Equal([$"http://api.test/projects/A%2FB/items/{id}/versions", $"http://api.test/projects/A%2FB/items/{id}/versions/1"], _handler.Requests);
@@ -113,6 +113,26 @@ public class WreqApiTests
     }
 
     [Fact]
+    public async Task Projects_are_created_and_deleted_and_workflows_listed()
+    {
+        _handler.Body = """{"key":"SHOP","name":"Shop","workflow":{"name":"default","version":2},"createdAtUtc":"2026-12-30T15:24:42Z"}""";
+        Assert.Equal("SHOP", (await Api.CreateProjectAsync(new NewProject("SHOP", "Shop", new WorkflowReference("default", 2)))).Key);
+        _handler.Body = """[{"name":"default","version":1,"hash":"a","createdAtUtc":"2026-12-30T15:24:42Z"},{"name":"default","version":2,"hash":"b","createdAtUtc":"2026-12-30T15:24:42Z"}]""";
+        Assert.Equal([new WorkflowReference("default", 1), new WorkflowReference("default", 2)], await Api.GetWorkflowsAsync());
+        _handler.Status = HttpStatusCode.NoContent;
+        _handler.Body = "";
+        await Api.DeleteProjectAsync("A/B");
+
+        Assert.Equal(
+            [
+                """POST /projects {"key":"SHOP","name":"Shop","workflow":{"name":"default","version":2}}""",
+                "GET /workflows ",
+                "DELETE /projects/A%2FB ",
+            ],
+            _handler.Sent);
+    }
+
+    [Fact]
     public async Task Refused_values_are_reported_by_place()
     {
         _handler.Status = HttpStatusCode.BadRequest;
@@ -125,27 +145,30 @@ public class WreqApiTests
         Assert.Equal(["Required.", "Too long."], error.Errors["path"]);
     }
 
-    private sealed class StubHandler : HttpMessageHandler
+    [Fact]
+    public async Task Signing_in_and_out_and_the_account_have_their_own_requests()
     {
-        public string Body { get; set; } = "";
+        var id = Guid.Parse("8023f4df-db9f-47fa-9a0f-4ac941514dc9");
+        _handler.Body = $$$"""{"token":"new","expiresAtUtc":"2027-01-13T15:24:42Z","user":{"id":"{{{id}}}","name":"Ana"}}""";
+        Assert.Equal(new SignIn("new", new User(id, "Ana")), await Api.SignInAsync("ana@example.com", "secret"));
+        await Api.SignOutAsync("this one");
+        await Api.ChangePasswordAsync(new PasswordChange("old", "new"));
+        _handler.Body = $$$"""[{"id":"{{{id}}}","name":"laptop","createdAtUtc":"2026-12-30T10:00:00Z","lastUsedAtUtc":null,"expiresAtUtc":"2027-03-30T10:00:00Z"}]""";
+        Assert.Null(Assert.Single(await Api.GetTokensAsync()).LastUsedAtUtc);
+        _handler.Body = $$$"""{"id":"{{{id}}}","name":"laptop","createdAtUtc":"2026-12-30T10:00:00Z","expiresAtUtc":"2027-03-30T10:00:00Z","token":"shown once"}""";
+        Assert.Equal(new NewAgentToken("laptop", "shown once"), await Api.CreateTokenAsync(new NewToken("laptop", 90)));
+        await Api.WithdrawTokenAsync(id);
 
-        public HttpStatusCode Status { get; set; } = HttpStatusCode.OK;
-
-        public Exception? Failure { get; set; }
-
-        public List<string> Requests { get; } = [];
-
-        /// <summary>Method, path and body of each request.</summary>
-        public List<string> Sent { get; } = [];
-
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            Requests.Add(request.RequestUri!.AbsoluteUri);
-            var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken);
-            Sent.Add($"{request.Method} {request.RequestUri.AbsolutePath} {body}");
-            return Failure is null
-                ? new HttpResponseMessage(Status) { Content = new StringContent(Body, System.Text.Encoding.UTF8, "application/json") }
-                : throw Failure;
-        }
+        Assert.Equal(
+            [
+                """POST /sign-in {"email":"ana@example.com","password":"secret"}""",
+                "POST /sign-out ",
+                """PUT /account/password {"currentPassword":"old","newPassword":"new"}""",
+                "GET /account/tokens ",
+                """POST /account/tokens {"name":"laptop","days":90}""",
+                $"DELETE /account/tokens/{id} ",
+            ],
+            _handler.Sent);
+        Assert.Equal([null, "this one", "old-token", "old-token", "old-token", "old-token"], _handler.Tokens);
     }
 }

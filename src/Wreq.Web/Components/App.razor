@@ -9,10 +9,10 @@
     <script src="@Assets["theme.js"]"></script>
     <link rel="stylesheet" href="@Assets["app.css"]">
     <script type="importmap">{ "imports": { "three": "/lib/three/build/three.module.js" } }</script>
-    <HeadOutlet @rendermode="Mode" />
+    <HeadOutlet @rendermode="PageMode" />
 </head>
 <body>
-    <Routes @rendermode="Mode" />
+    <Routes @rendermode="PageMode" />
     @* Blazor shows this instead of its own box, which is always white, by setting classes on the element with this id. *@
     <div id="components-reconnect-modal" role="alertdialog" aria-label="Connection lost">
         <div>
@@ -30,4 +30,9 @@
 @code {
     // Without prerendering, so each page asks the API once instead of twice.
     private static readonly InteractiveServerRenderMode Mode = new(prerender: false);
+
+    [CascadingParameter] private HttpContext Http { get; set; } = null!;
+
+    // The sign-in page is not interactive: see there.
+    private IComponentRenderMode? PageMode => Http.AcceptsInteractiveRouting() ? Mode : null;
 }

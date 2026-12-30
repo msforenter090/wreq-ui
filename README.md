@@ -3,7 +3,12 @@
 The web UI of [wreq](https://github.com/msforenter090/wreq), a requirements management platform. It is a separate program that
 only talks to the wreq API.
 
-- **Projects:** the list of projects; a project opens on its map
+- **Signing in:** with the email address and password of a user of wreq. Afterwards the page you asked for opens. If the sign-in ends
+  while a page is open, a box asks for the password, and nothing on the page is lost
+- **Account:** behind your name at the top right. Change your password, and create or withdraw the tokens with which AI agents read
+  the requirements
+- **Projects:** the list of projects; a project opens on its map. A new one needs a name, a key and one of the workflows the API
+  has. Deleting one is permanent, so you type its key to confirm
 - **Map:** the workflow's item types and links on top, and below them the items grouped by path. Open a path, a requirement
   and its acceptance criteria to follow the links. A requirement that derives from another is indented under it, in a
   branch that can be closed; when the other one is in a different path, a label above the requirement names it and takes you
@@ -39,22 +44,45 @@ git clone git@github.com:msforenter090/wreq.git
 git clone git@github.com:msforenter090/wreq-ui.git
 ```
 
-Start the API first, in the `wreq` folder (http://localhost:5080). Its README explains how to load the example project:
+In the `wreq` folder, load the example projects and add yourself as a user, once. It asks for a password with at least 12 characters:
+
+```sh
+scripts/reseed.sh
+dotnet run --project src/Wreq.Api -- add-user <email> "<name>"
+```
+
+Then start the API there (http://localhost:5080):
 
 ```sh
 dotnet run --project src/Wreq.Api
 ```
 
-Then start the UI in the `wreq-ui` folder. It opens http://localhost:5090 in the browser:
+And the UI in the `wreq-ui` folder. It opens http://localhost:5090 in the browser, where you sign in:
 
 ```sh
 dotnet run --project src/Wreq.Web
 ```
 
-To use an API at another address, set `WreqApi__BaseUrl`. The UI accepts only requests to `localhost`: there is no login
-yet, so do not expose it to a network.
+To use an API at another address, set `WreqApi__BaseUrl`. The UI accepts only requests to `localhost`: there is no HTTPS
+yet, so do not expose it to a network. Passwords could be read on their way.
 
 Tests: `dotnet test`
+
+## Requirements for AI agents
+
+The requirements of this UI are in wreq, in the example project `WREQUI`, and Claude Code can read them through wreq's MCP server
+while it works on the code:
+
+1. Start the wreq API, and leave it running
+2. Create a token: in this UI, click your name, then **Account** and **New token**. Put it in the environment variable `WREQ_TOKEN`,
+   for example in `~/.bashrc`, and open a new terminal: `export WREQ_TOKEN=<token>`. One token is enough for both repositories
+3. Start `claude` in this folder, in that terminal. It finds the server in `.mcp.json` and asks whether to use it: allow it
+4. Type `/mcp` to check: `wreq` is listed as connected, with 5 tools
+5. Ask, for example, "What does WREQUI require for deleting a project?"
+
+If the API runs at another address, change it in `.mcp.json` too. If it does not connect, `claude mcp list` says what is wrong, and
+[wreq](https://github.com/msforenter090/wreq#if-it-does-not-connect) what to do about it. More about the server, and how to connect
+other programs: [wreq](https://github.com/msforenter090/wreq#use-it-from-an-ai-agent).
 
 ## Libraries in this repository
 

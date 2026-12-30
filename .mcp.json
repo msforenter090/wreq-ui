@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "wreq": {
+      "type": "http",
+      "url": "http://localhost:5080/mcp",
+      "headers": {
+        "Authorization": "Bearer ${WREQ_TOKEN}"
+      }
+    }
+  }
+}

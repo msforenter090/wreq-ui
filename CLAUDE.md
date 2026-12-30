@@ -3,12 +3,23 @@
 The web UI of wreq (requirements management). A separate program that only talks to the wreq API, whose code is in its own
 repository (https://github.com/msforenter090/wreq). See `README.md` for what it does and how to run it.
 
+## Look up the requirements first
+- Before you change behaviour, find the requirement and its acceptance criteria with the tools of the `wreq` MCP server, project `WREQUI`:
+  `search_items` with a few words, then `get_item` with the id it gives. `describe_project` shows the types, statuses and paths to
+  filter by. The tools only read. What the API itself must do is in project `WREQ`
+- The server is part of the wreq API (http://localhost:5080/mcp) and set up in `.mcp.json`. If its tools are missing, ask the user to
+  start the API (`dotnet run --project src/Wreq.Api` in the wreq repository) and to reconnect `wreq` in `/mcp`. It needs a token in the
+  environment variable `WREQ_TOKEN`, which the user creates on the page **Account** of this UI; never ask for the token itself, or print it.
+  Reconnecting does not help after a change of the token, only starting `claude` again; `claude mcp list` says why it does not connect
+- Without it, read `examples/wreq-ui/seed.yaml` and `examples/wreq-ui/requirements/` in the wreq repository. These files are also where the
+  requirements of this UI are changed
+
 ## Scope
-- Done: project list, map, 3D view and item list of a project with search, a details panel, a reading view for longer texts,
+- Done: signing in, the user's account with password and tokens for AI agents, project list with creating and deleting projects, map, 3D view and item list of a project with search, a details panel, a reading view for longer texts,
   creating and editing items with a live Markdown preview, status changes, adding and removing links, reviewing suspect links,
   version history
-- Not possible yet: deleting items (the API cannot), creating projects, uploading workflows
-- Later: login, access for clients, baselines, bringing back an old version
+- Not possible yet: deleting items (the API cannot), uploading workflows
+- Later: roles and access for clients, a page to manage users, baselines, bringing back an old version
 
 ## Stack
 - .NET 11, Blazor (interactive server, no prerendering), Markdig, DiffPlex; 3d-force-graph and three.js for the 3D view; tests use xUnit, NSubstitute and bUnit
@@ -19,12 +30,16 @@ repository (https://github.com/msforenter090/wreq). See `README.md` for what it 
   pages share, `Map/MapLayout.cs` the positions of the map (plain C#, no Blazor), `Graph/GraphData.cs` what the 3D view draws,
   `Editing/ItemDraft.cs` what is typed into the form of an item (plain C#), `Comparing/` what differs between two versions (plain
   C#), `Components/` the pages
+- `src/Wreq.Web/Session/` is about who is signed in: `SessionCookie` (the cookie, signing out, which addresses are open), `ApiSession` (the
+  sign-in of one open page, and requests that wait for a new one), `SignInHandover` (gives the browser a new cookie after that)
 - The only JavaScript is `Components/Shared/GraphView.razor.js`, which draws the 3D view, `wwwroot/theme.js`, which switches
   between light and dark, `wwwroot/reconnect.js` for the box shown when the server stops (in `App.razor`), and
   `wwwroot/preview.js`, which scrolls the preview along with the text beside it. `wwwroot/lib` has unchanged copies of the
   libraries it needs: never edit them, and update both the files and the versions in `README.md`
 - `tests/Web` (project `Wreq.Web.Tests`): map layout, API client and Markdown unit tests, and page tests (bUnit) with `IWreqApi`
-  mocked (`PageTests` for reading, `EditingTests` for writing, `HistoryTests`, `ReviewTests`). Page tests render `Routes`, so that navigation goes through the router as in the browser
+  mocked (`PageTests` for reading, `EditingTests` for writing items, `ProjectsTests`, `HistoryTests`, `ReviewTests`, `AccountTests`). They need
+  `this.AddSignedInUser()`. Page tests render `Routes`, so that navigation goes through the router as in the browser.
+  `Session/SignInTests` sends real requests to the whole program, because cookies and redirects do not exist in page tests
 
 ## Commands
 - Build: `dotnet build`; test: `dotnet test`
@@ -33,11 +48,19 @@ repository (https://github.com/msforenter090/wreq). See `README.md` for what it 
 
 ## Configuration
 - `WreqApi:BaseUrl` (default `http://localhost:5080`), environment variable `WreqApi__BaseUrl`
-- `AllowedHosts` accepts only localhost, because there is no login yet
+- `AllowedHosts` accepts only localhost, because there is no HTTPS yet
 
 ## Rules
 - Only call the API; never read its database or reference its projects. A change in the API's responses must be followed in
   `Api/ApiModels.cs`
+- Every page needs a sign-in without saying so (fallback policy in `SessionCookie`). What is open to everyone says `AllowAnonymous`, and
+  `SignInTests` has the complete list
+- The token for the API is in the encrypted cookie and on the server, never in a page, an address, a log or an error message
+- An open page is a connection and cannot set a cookie. So signing in and out are plain requests: `SignInPage` is the only page that is not
+  interactive, and "Sign out" is a form with an antiforgery token
+- All requests go through `WreqApi`. When the API answers 401, they wait in `ApiSession` until the user has signed in again in the box over
+  the page (`SignInAgain`, in the layout), and are sent once more; pages do not have to do anything about it. Signing in itself must not wait there
+- After a sign-in, go only to addresses of this site (`SessionCookie.LocalAddress`)
 - Take item types, fields and links from the project's workflow; never hard-code names like `requirement`. The one exception is
   `LinkWords`: clearer panel headings for link types it knows (`derivesFrom`), and the link type's own words for all others
 - The map draws no arrows between items in the same column, because they cross each other. The first link type a workflow declares

@@ -1,0 +1,18 @@
+@using Wreq.Web.Session
+@inject ApiSession Session
+
+@* The browser opens and closes the menu itself (popover). Signing out is a normal request, because it takes the cookie away. *@
+<button type="button" class="user" popovertarget="user-menu">@_name</button>
+<div id="user-menu" class="menu" popover>
+    <a href="/account">Account</a>
+    <form method="post" action="/sign-out">
+        <AntiforgeryToken />
+        <button type="submit">Sign out</button>
+    </form>
+</div>
+
+@code {
+    private string _name = "";
+
+    protected override async Task OnInitializedAsync() => (_name, _) = await Session.GetUserAsync();
+}

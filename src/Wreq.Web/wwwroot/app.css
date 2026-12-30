@@ -40,12 +40,43 @@ a.primary { color: #fff; }
 .new { min-height: 42px; padding: 0 14px; border-radius: 6px; background: var(--tab); color: var(--tab-ink); font-weight: 600; }
 .theme { display: grid; place-content: center; width: 42px; height: 42px; border-radius: 6px; }
 .theme:hover { background: #262a32; }
-.brand + .theme { margin-left: auto; }
+.brand + .theme, .brand + .user { margin-left: auto; }
+.user { max-width: 180px; min-height: 42px; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.user:hover { background: #262a32; border-radius: 6px; }
+.menu { position: fixed; inset: 56px 16px auto auto; min-width: 160px; margin: 0; padding: 6px; border: 1px solid var(--edge); border-radius: 8px; background: var(--surface); color: var(--ink); }
+@supports (position-area: bottom) {
+    .menu { inset: auto; margin-top: 6px; position-area: bottom span-left; position-try-fallbacks: flip-inline; }
+}
+.menu a, .menu button { display: flex; align-items: center; width: 100%; min-height: 40px; padding: 0 12px; border-radius: 4px; color: inherit; font-weight: 600; text-decoration: none; }
+.menu a:hover, .menu button:hover { background: var(--pale); }
 
 .page { max-width: 760px; margin: 0 auto; padding: 32px 20px; }
-.page h1 { margin-bottom: 16px; font-size: 26px; }
+.page h1 { font-size: 26px; }
+.page > .top-line { flex-wrap: wrap; align-items: center; min-height: 40px; margin-bottom: 16px; }
+.page > [role=status]:not(:empty) { margin-bottom: 16px; }
+.narrow { max-width: 440px; }
+.narrow h1 { margin-bottom: 16px; }
+.card > .field:first-of-type, .card fieldset > .field:first-of-type { margin-top: 0; }
+.page section { margin-top: 32px; }
+.page section h2 { font-size: 19px; }
+.page section > .top-line { align-items: center; min-height: 40px; }
+.page section > .hint, .page section > .notice, .page section > [role=status]:not(:empty) { margin-bottom: 16px; }
+.page section > form { margin-top: 12px; }
+.token { flex: 1; padding: 14px 4px; }
+.notice pre { margin: 6px 0 0; }
+.copy { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.copy input { flex: 1 1 260px; min-height: 40px; padding: 0 10px; border: 1px solid var(--edge); border-radius: 6px; background: var(--surface); font-family: ui-monospace, monospace; }
+.notice .copy .button { margin-top: 0; }
 .projects { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
-.projects a { display: block; padding: 14px 4px; border-bottom: 1px solid var(--line); text-decoration: none; }
+.projects li { display: flex; flex-wrap: wrap; align-items: center; border-bottom: 1px solid var(--line); }
+.projects a { flex: 1; padding: 14px 4px; text-decoration: none; }
+.projects .remove { color: var(--muted); }
+.projects .card { flex: 1 0 100%; }
+.card { margin-bottom: 20px; padding: 16px 18px; border: 1px solid var(--edge); border-radius: 8px; }
+.card h2 { font-size: 19px; }
+.card fieldset { margin: 0; padding: 0; border: 0; }
+.card > .bad, .buttons { margin-top: 16px; }
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .projects a:hover { background: var(--pale); }
 .projects strong { display: block; font-size: 17px; }
 .projects span { color: var(--muted); }
@@ -237,6 +268,11 @@ textarea { min-height: 96px; max-height: 60vh; padding: 9px 10px; line-height: 1
 .chosen { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; }
 .editing .actions { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 20px -20px 0; padding: 12px 20px; border-top: 1px solid var(--line); background: var(--surface); }
 .actions .bad, .actions > p { flex: 1 0 100%; }
+
+.under { display: contents; }
+.over { position: fixed; inset: 0; z-index: 9; display: grid; place-content: center; padding: 20px; background: #0009; }
+.over .card { width: min(420px, calc(100vw - 40px)); margin: 0; padding: 22px 26px; background: var(--surface); }
+.over h2 + p { margin: 6px 0 16px; }
 
 #components-reconnect-modal { display: none; position: fixed; inset: 0; z-index: 10; place-content: center; padding: 20px; background: #0009; }
 #components-reconnect-modal[class*=components-reconnect-]:not(.components-reconnect-hide) { display: grid; }

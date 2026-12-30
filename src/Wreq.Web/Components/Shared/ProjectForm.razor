@@ -1,0 +1,142 @@
+@inject IWreqApi Api
+
+<form class="card" aria-label="New project" @onsubmit="CreateAsync">
+    <h2>New project</h2>
+    @if (_loadError is not null)
+    {
+        <ErrorBox Message="@_loadError" Retry="LoadAsync" />
+    }
+    else if (_workflows is null)
+    {
+        <p>Loading…</p>
+    }
+    else if (_workflows.Count == 0)
+    {
+        <p>A project needs a workflow, and the API has none yet. Load one with the <code>seed-workflow</code> command of the API.</p>
+    }
+    else
+    {
+        <fieldset disabled="@_saving">
+            <div class="field">
+                <label for="project-name">Name (required)</label>
+                <input id="project-name" @ref="_nameInput" autocomplete="off" aria-describedby="@DescribedBy("name")" @bind="_name" @bind:event="oninput">
+                @Errors("name")
+            </div>
+            <div class="field">
+                <label for="project-key">Key (required)</label>
+                <input id="project-key" autocomplete="off" spellcheck="false" aria-describedby="@DescribedBy("key")" @bind="_key" @bind:event="oninput">
+                <p class="hint">A short name such as SHOP. It is part of every address and cannot be changed later.</p>
+                @Errors("key")
+            </div>
+            <div class="field">
+                <label for="project-workflow">Workflow (required)</label>
+                <select id="project-workflow" aria-describedby="@DescribedBy("workflowName")" @bind="_workflow">
+                    @if (_workflows.Count > 1)
+                    {
+                        <option value="">Choose one</option>
+                    }
+                    @foreach (var workflow in _workflows)
+                    {
+                        <option value="@workflow.Name">@workflow.Name, version @workflow.Version</option>
+                    }
+                </select>
+                <p class="hint">Says which kinds of items the project has. The project keeps this version.</p>
+                @Errors("workflowName")
+            </div>
+        </fieldset>
+    }
+    @if (_error is not null)
+    {
+        <p class="bad" role="alert">Not created. @_error</p>
+    }
+    <div class="buttons">
+        @if (_workflows is { Count: > 0 })
+        {
+            <button type="submit" class="button primary" disabled="@_saving">@(_saving ? "Creating…" : "Create")</button>
+        }
+        <button type="button" class="button" @onclick="OnClose" disabled="@_saving">Cancel</button>
+    </div>
+</form>
+
+@code {
+    private static readonly string[] Places = ["name", "key", "workflowName"];
+
+    // The newest version of each workflow.
+    private IReadOnlyList<WorkflowReference>? _workflows;
+    private IReadOnlyDictionary<string, string[]> _errors = new Dictionary<string, string[]>();
+    private ElementReference _nameInput;
+    private bool _focused;
+    private string? _loadError;
+    private string? _error;
+    private bool _saving;
+    private string _name = "";
+    private string _key = "";
+    private string _workflow = "";
+
+    [Parameter] public EventCallback<Project> OnCreated { get; set; }
+
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focused && _workflows is { Count: > 0 })
+        {
+            _focused = true;
+            await _nameInput.FocusAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        _loadError = null;
+        try
+        {
+            _workflows = [.. (await Api.GetWorkflowsAsync()).GroupBy(w => w.Name).Select(g => g.MaxBy(w => w.Version)!)];
+            _workflow = _workflows.Count == 1 ? _workflows[0].Name : "";
+        }
+        catch (WreqApiException ex)
+        {
+            _loadError = ex.Message;
+        }
+    }
+
+    private async Task CreateAsync()
+    {
+        if (_saving || _workflows is not { Count: > 0 })
+        {
+            return; // a second click that was on its way, or Enter
+        }
+
+        (_saving, _error, _errors) = (true, null, new Dictionary<string, string[]>());
+        try
+        {
+            var project = await Api.CreateProjectAsync(new NewProject(_key.Trim(), _name, _workflows.FirstOrDefault(w => w.Name == _workflow)));
+            await OnCreated.InvokeAsync(project);
+        }
+        catch (WreqApiException ex)
+        {
+            _errors = ex.Code == "project.keyTaken" ? new Dictionary<string, string[]> { ["key"] = [ex.Message] } : ex.Errors;
+            _error = _errors.Count > 0 && _errors.Keys.All(Places.Contains) ? null : ex.Message; // else it is all said at the fields
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private string? DescribedBy(string place) => _errors.ContainsKey(place) ? $"project-{place}-errors" : null;
+
+    private RenderFragment Errors(string place) => @<text>
+        @if (_errors.TryGetValue(place, out var messages))
+        {
+            <div class="bad" role="alert" id="@($"project-{place}-errors")">
+                @foreach (var message in messages)
+                {
+                    <p>@message</p>
+                }
+            </div>
+        }
+    </text>;
+}

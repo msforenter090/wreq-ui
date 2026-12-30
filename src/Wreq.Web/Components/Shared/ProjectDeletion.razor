@@ -1,0 +1,73 @@
+@using System.Net
+@inject IWreqApi Api
+
+<form class="card" aria-label="@($"Delete {Project.Name}")" @onsubmit="DeleteAsync">
+    <p>
+        <strong>This cannot be undone.</strong>
+        All items of @Project.Name will be gone, with their versions and links. The workflow @Project.Workflow.Name stays.
+    </p>
+    <div class="field">
+        <label for="delete-key">Type @Project.Key to confirm</label>
+        <input id="delete-key" @ref="_input" autocomplete="off" spellcheck="false" disabled="@_deleting" @bind="_typed" @bind:event="oninput">
+    </div>
+    @if (_error is not null)
+    {
+        <p class="bad" role="alert">Not deleted. @_error</p>
+    }
+    <div class="buttons">
+        <button type="submit" class="button danger" disabled="@(!IsConfirmed || _deleting)">@(_deleting ? "Deleting…" : "Delete for good")</button>
+        <button type="button" class="button" @onclick="OnClose" disabled="@_deleting">Keep it</button>
+    </div>
+</form>
+
+@code {
+    private ElementReference _input;
+    private string _typed = "";
+    private string? _error;
+    private bool _deleting;
+
+    [Parameter, EditorRequired] public Project Project { get; set; } = null!;
+
+    [Parameter] public EventCallback OnDeleted { get; set; }
+
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private bool IsConfirmed => _typed.Trim() == Project.Key;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await _input.FocusAsync();
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (_deleting || !IsConfirmed)
+        {
+            return;
+        }
+
+        (_deleting, _error) = (true, null);
+        try
+        {
+            await Api.DeleteProjectAsync(Project.Key);
+        }
+        catch (WreqApiException ex) when (ex.Status == HttpStatusCode.NotFound)
+        {
+            // Someone else deleted it already, so it is gone as wanted.
+        }
+        catch (WreqApiException ex)
+        {
+            _error = ex.Message;
+            return;
+        }
+        finally
+        {
+            _deleting = false;
+        }
+
+        await OnDeleted.InvokeAsync();
+    }
+}

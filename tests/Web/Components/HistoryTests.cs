@@ -20,6 +20,7 @@ public class HistoryTests : BunitContext
 
     public HistoryTests()
     {
+        this.AddSignedInUser();
         Services.AddSingleton(_api);
         _api.GetWorkflowAsync("WREQ", Arg.Any<CancellationToken>()).Returns(Workflow);
         _api.GetLinksAsync("WREQ", Arg.Any<CancellationToken>()).Returns([]);
@@ -42,7 +43,7 @@ public class HistoryTests : BunitContext
 
         Assert.Equal(["Version 3", "Version 2", "Version 1"], page.FindAll(".tree strong").Select(e => e.TextContent));
         Assert.Contains("draft, 2026-12-03 10:30 UTC", page.Find(".tree button").TextContent, StringComparison.Ordinal);
-        Assert.Contains("someone", page.Find(".tree button").TextContent, StringComparison.Ordinal);
+        Assert.Contains("Ana Author", page.Find(".tree button").TextContent, StringComparison.Ordinal);
         Assert.Equal(["Kind: functional → constraint", "Estimate: none → 5"], page.FindAll(".change").Select(Change));
         Assert.Equal("Not changed: Title, Text.", page.Find(".reader .hint").TextContent);
         await _api.Received(1).GetVersionsAsync("WREQ", _requirement.Id, Arg.Any<CancellationToken>());
@@ -146,7 +147,7 @@ public class HistoryTests : BunitContext
     private static string Change(IElement change) => $"{change.QuerySelector("h3")!.TextContent}: {change.QuerySelector("p")!.TextContent.Trim()}";
 
     private void Versions(Item item, params string[] statuses) => _api.GetVersionsAsync("WREQ", item.Id, Arg.Any<CancellationToken>())
-        .Returns([.. statuses.Select((status, i) => new VersionSummary(i + 1, status, new DateTime(2026, 12, i + 1, 10, 30, 0, DateTimeKind.Utc), "someone"))]);
+        .Returns([.. statuses.Select((status, i) => new VersionSummary(i + 1, status, new DateTime(2026, 12, i + 1, 10, 30, 0, DateTimeKind.Utc), SignedIn.Ana))]);
 
     private void Store(Item item, int version, params (string Name, object Value)[] fields) => _api.GetVersionAsync("WREQ", item.Id, version, Arg.Any<CancellationToken>())
         .Returns(new ItemVersion(version, "approved", fields.ToDictionary(f => f.Name, f => JsonSerializer.SerializeToElement(f.Value))));
