@@ -50,7 +50,7 @@ public sealed class MapStateTests
     {
         CloseBranches();
 
-        _state.ShowAll(_map, type);
+        ShowAll(type);
 
         Assert.Equal(drawn, Drawn());
     }
@@ -58,14 +58,12 @@ public sealed class MapStateTests
     [Fact]
     public void Everything_can_be_closed_at_once()
     {
-        _state.ShowAll(_map, "behavioralTest");
+        ShowAll("behavioralTest");
         CloseBranches();
-        _state.MakeLarger();
 
         _state.CloseAll();
 
         Assert.Equal("", Drawn());
-        Assert.Equal(120, _state.Zoom);
 
         // A path that is opened again looks as it did the first time.
         _state.Toggle("~/a");
@@ -74,30 +72,9 @@ public sealed class MapStateTests
         Assert.Equal("", Drawn());
     }
 
-    // AC-10
-    [Fact]
-    public void The_size_is_between_40_and_160_percent()
-    {
-        Assert.Equal([80, 60, 40, 40], Sizes(_state.MakeSmaller, 4));
-        Assert.Equal((false, true), (_state.CanBeSmaller, _state.CanBeLarger));
-
-        Assert.Equal([60, 80, 100, 120, 140, 160, 160], Sizes(_state.MakeLarger, 7));
-        Assert.Equal((true, false), (_state.CanBeSmaller, _state.CanBeLarger));
-
-        IEnumerable<int> Sizes(Action change, int times)
-        {
-            var sizes = new List<int>();
-            for (var time = 0; time < times; time++)
-            {
-                change();
-                sizes.Add(_state.Zoom);
-            }
-
-            return sizes;
-        }
-    }
-
     private void Show(string number) => _state.Show(_map, _map.Content[SmallProject.IdOf(number)]);
+
+    private void ShowAll(string type) => _state.ShowAll(_map, _map.Items.Where(item => item.Type == type));
 
     private bool Shows(string number) => MapLayout.Of(_map, _state).Shows(_map.Content[SmallProject.IdOf(number)]);
 

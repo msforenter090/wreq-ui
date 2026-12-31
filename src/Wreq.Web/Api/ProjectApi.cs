@@ -9,7 +9,14 @@ public sealed record Project(string Key, string Name, WorkflowRef Workflow);
 public sealed record Workflow(IReadOnlyList<ItemType> ItemTypes, IReadOnlyList<LinkType> LinkTypes);
 
 /// <param name="Prefix">What the numbers of its items start with, such as <c>REQ</c>.</param>
-public sealed record ItemType(string Name, string Prefix);
+/// <param name="Statuses">Every status that its items can have.</param>
+public sealed record ItemType(string Name, string Prefix, IReadOnlyList<Field> Fields, IReadOnlyList<string> Statuses);
+
+public sealed record Field(string Name, string Type)
+{
+    /// <summary>A text with formatting, and not only one line or a value.</summary>
+    public bool IsMarkdown => Type == "markdown";
+}
 
 /// <param name="Required">Every item of the type <paramref name="From"/> needs such a link.</param>
 public sealed record LinkType(string Name, string From, string To, bool Required);

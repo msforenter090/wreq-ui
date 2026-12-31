@@ -1,0 +1,74 @@
+@inject NavigationManager Navigation
+
+@* The views of a project, and beside them the selected item. *@
+<div class="project">
+  <div class="bar">
+    <nav class="tabs" aria-label="Views">
+      <a href="@(Address with { View = ProjectView.Map })" aria-current="@(Address.View == ProjectView.Map ? "page" : null)">Map</a>
+      <a href="@(Address with { View = ProjectView.Items })" aria-current="@(Address.View == ProjectView.Items ? "page" : null)">Items</a>
+    </nav>
+    <SectionOutlet SectionName="tools" />
+    <div class="search">
+      <span role="status">@(_found is null ? null : $"{_found.Count} found")</span>
+      <SearchBox Words="@(Address.Search ?? "")" OnSearch="Search" />
+    </div>
+  </div>
+  @switch (Address.View)
+  {
+    case ProjectView.Map:
+      <MapView Content="Content" Found="_found" State="_map" Size="_mapSize" Selected="Address.ItemId" OnSelect="Select" />
+      break;
+    case ProjectView.Items:
+      <ItemList Content="Content" Address="Address" />
+      break;
+    case ProjectView.Read:
+      <ReadingView Content="Content" Item="Selected" Address="Address" Back="Address with { View = _before }" />
+      break;
+  }
+  @if (Address.Item is not null)
+  {
+    <ItemDetails Content="Content" Item="Selected" Address="Address" OnChanged="OnChanged" />
+  }
+</div>
+
+@code {
+  private readonly MapState _map = new();
+  private readonly MapSize _mapSize = new();
+
+  // Where the reading view leads back to. After reloading the page, that is the map.
+  private ProjectView _before = ProjectView.Map;
+  private IReadOnlyList<Item>? _found;
+  private (ProjectContent? Content, string? Words) _foundIn;
+
+  [Parameter, EditorRequired]
+  public ProjectContent Content { get; set; } = null!;
+
+  [Parameter, EditorRequired]
+  public ProjectAddress Address { get; set; } = null!;
+
+  /// <summary>Something was changed, so the project has to be read again.</summary>
+  [Parameter, EditorRequired]
+  public EventCallback OnChanged { get; set; }
+
+  private Item? Selected => Address.ItemId is { } id ? Content.Find(id) : null;
+
+  protected override void OnParametersSet()
+  {
+    if (Address.View != ProjectView.Read)
+    {
+      _before = Address.View;
+    }
+
+    if (_foundIn != (Content, Address.Search))
+    {
+      _foundIn = (Content, Address.Search);
+      _found = string.IsNullOrWhiteSpace(Address.Search) ? null : Content.Search(Address.Search);
+    }
+  }
+
+  private void Select(Guid item) => Navigation.NavigateTo((Address with { Item = item.ToString() }).ToString());
+
+  // The back button should not go through every letter. What was found is not shown while an item is read, but in the view before.
+  private void Search(string words) => Navigation.NavigateTo(
+    (Address with { Search = words, View = _before }).ToString(), replace: Address.View != ProjectView.Read);
+}

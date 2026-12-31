@@ -2,25 +2,14 @@ using Wreq.Web.Api;
 
 namespace Wreq.Web.Map;
 
-/// <summary>What the user has opened on the map, and its size. Neither is part of the address (REQ-29).</summary>
+/// <summary>What the user has opened on the map. It is not part of the address (REQ-29).</summary>
 public sealed class MapState
 {
-    private const int Smallest = 40;
-    private const int Largest = 160;
-    private const int Step = 20;
-
     private readonly HashSet<string> _paths = [];
     private readonly HashSet<Guid> _items = [];
 
     // The other way round than the rest: a tree is open until somebody closes a branch.
     private readonly HashSet<Guid> _closedBranches = [];
-
-    /// <summary>In percent.</summary>
-    public int Zoom { get; private set; } = 100;
-
-    public bool CanBeSmaller => Zoom > Smallest;
-
-    public bool CanBeLarger => Zoom < Largest;
 
     public bool IsOpen(string path) => _paths.Contains(path);
 
@@ -43,10 +32,6 @@ public sealed class MapState
         _closedBranches.Clear();
     }
 
-    public void MakeSmaller() => Zoom = Math.Max(Smallest, Zoom - Step);
-
-    public void MakeLarger() => Zoom = Math.Min(Largest, Zoom + Step);
-
     /// <summary>Opens what is above an item. When it is in several places, the first one is enough.</summary>
     public void Show(ProjectMap map, Item item)
     {
@@ -63,10 +48,10 @@ public sealed class MapState
         }
     }
 
-    /// <summary>Opens what is above all items of a type, in every place they have.</summary>
-    public void ShowAll(ProjectMap map, string type)
+    /// <summary>Opens what is above all these items, in every place they have.</summary>
+    public void ShowAll(ProjectMap map, IEnumerable<Item> items)
     {
-        foreach (var item in map.Content.Items.Where(item => item.Type == type))
+        foreach (var item in items)
         {
             Show(map, item);
             foreach (var line in map.LinesFrom(item))

@@ -1,22 +1,19 @@
 @inject IJSRuntime Js
 
 @* Draws a project as a map. MapLayout and TypeDiagram decide what there is, and the styles give each box its place. *@
-<div class="bar">
-  <nav class="tabs" aria-label="Views">
-    <a href="/projects/@Content.Project.Key" aria-current="page">Map</a>
-  </nav>
-  <button type="button" class="quiet" @onclick="_state.CloseAll">Collapse all</button>
-  <button type="button" class="quiet square" @onclick="_state.MakeSmaller" disabled="@(!_state.CanBeSmaller)" aria-label="Make the map smaller">−</button>
-  <span class="size" role="status">@_state.Zoom %</span>
-  <button type="button" class="quiet square" @onclick="_state.MakeLarger" disabled="@(!_state.CanBeLarger)" aria-label="Make the map larger">+</button>
-</div>
+<SectionContent SectionName="tools">
+  <button type="button" class="quiet" @onclick="Opened.CloseAll">Collapse all</button>
+  <button type="button" class="quiet square" @onclick="Size.MakeSmaller" disabled="@(!Size.CanBeSmaller)" aria-label="Make the map smaller">−</button>
+  <span class="size" role="status">@Size.Percent %</span>
+  <button type="button" class="quiet square" @onclick="Size.MakeLarger" disabled="@(!Size.CanBeLarger)" aria-label="Make the map larger">+</button>
+</SectionContent>
 <div class="map">
-  <div class="canvas" style="zoom: @(_state.Zoom)%; --item: @(TypeDiagram.ItemWidth)px; --gap: @(TypeDiagram.Gap)px">
-    <MapTypes Diagram="_types" OnOpen="type => _state.ShowAll(_map, type)" />
-    @foreach (var path in MapLayout.Of(_map, _state).Paths)
+  <div class="canvas" style="zoom: @(Size.Percent)%; --item: @(TypeDiagram.ItemWidth)px; --gap: @(TypeDiagram.Gap)px">
+    <MapTypes Diagram="_types" OnOpen="type => Opened.ShowAll(_map, _map.Items.Where(item => item.Type == type))" />
+    @foreach (var path in MapLayout.Of(_map, Opened).Paths)
     {
       <div class="path" @key="path.Path">
-        <button type="button" class="band" aria-expanded="@Aria(path.IsOpen)" @onclick="() => _state.Toggle(path.Path)">
+        <button type="button" class="band" aria-expanded="@Aria(path.IsOpen)" @onclick="() => Opened.Toggle(path.Path)">
           <span class="sign" aria-hidden="true">@(path.IsOpen ? "▾" : "▸")</span>
           <span class="name"><span>@path.Path[..EndOfParent(path.Path)]</span>@path.Path[EndOfParent(path.Path)..]</span>
           @if (path.Hidden is { } hidden)
@@ -41,16 +38,20 @@
     }
     @if (_map.Paths.Count == 0)
     {
-      <p class="path empty">This project has no items yet.</p>
+      <p class="path empty">@(Found is null ? "This project has no items yet." : "No item has these words.")</p>
     }
   </div>
 </div>
 
 @code {
-  private readonly MapState _state = new();
-
   // Items that were clicked, and that the address does not name yet.
   private readonly HashSet<Guid> _clicked = [];
+
+  // What a search has opened is closed again after it.
+  private MapState _whileSearching = new();
+  private HashSet<Guid> _found = [];
+  private IReadOnlyList<Item>? _foundBefore;
+  private ProjectMap _whole = null!;
   private ProjectMap _map = null!;
   private TypeDiagram _types = null!;
   private Guid? _selected;
@@ -60,6 +61,17 @@
   [Parameter, EditorRequired]
   public ProjectContent Content { get; set; } = null!;
 
+  /// <summary>Nothing but these items is shown, and the way to each of them (REQ-9). Null when nothing is searched for.</summary>
+  [Parameter, EditorRequired]
+  public IReadOnlyList<Item>? Found { get; set; }
+
+  /// <summary>It is not kept here, because the map is gone while another view is shown.</summary>
+  [Parameter, EditorRequired]
+  public MapState State { get; set; } = null!;
+
+  [Parameter, EditorRequired]
+  public MapSize Size { get; set; } = null!;
+
   /// <summary>The selected item, as the address says.</summary>
   [Parameter]
   public Guid? Selected { get; set; }
@@ -67,12 +79,20 @@
   [Parameter, EditorRequired]
   public EventCallback<Guid> OnSelect { get; set; }
 
+  private MapState Opened => Found is null ? State : _whileSearching;
+
   protected override void OnParametersSet()
   {
-    if (_map?.Content != Content)
+    if (_whole?.Content != Content)
     {
-      _map = new ProjectMap(Content);
-      _types = TypeDiagram.Of(_map);
+      _map = _whole = new ProjectMap(Content);
+      _types = TypeDiagram.Of(_whole);
+    }
+
+    if (_foundBefore != Found)
+    {
+      _foundBefore = Found;
+      ShowFound();
     }
 
     if (Selected == _inAddress)
@@ -101,16 +121,35 @@
     }
   }
 
-  // The first click selects and opens. The second one closes, and the item stays selected (REQ-3).
-  private async Task ClickAsync(Item item)
+  private void ShowFound()
   {
-    if (_selected == item.Id && _state.IsOpen(item))
+    if (Found is not null)
     {
-      _state.Close(item);
+      _found = [.. Found.Select(item => item.Id)];
+      _map = _whole.Only(Found);
+      _whileSearching = new();
+      _whileSearching.ShowAll(_map, Found);
       return;
     }
 
-    _state.Open(item);
+    // An item that was selected in the meantime would otherwise be nowhere.
+    _map = _whole;
+    if (_selected is { } id && Content.Find(id) is { } item)
+    {
+      Show(item);
+    }
+  }
+
+  // The first click selects and opens. The second one closes, and the item stays selected (REQ-3).
+  private async Task ClickAsync(Item item)
+  {
+    if (_selected == item.Id && Opened.IsOpen(item))
+    {
+      Opened.Close(item);
+      return;
+    }
+
+    Opened.Open(item);
     await SelectAsync(item);
   }
 
@@ -122,9 +161,9 @@
 
   private void Show(Item item)
   {
-    if (!MapLayout.Of(_map, _state).Shows(item))
+    if (!MapLayout.Of(_map, Opened).Shows(item))
     {
-      _state.Show(_map, item);
+      Opened.Show(_map, item);
     }
 
     _selected = item.Id;
@@ -148,7 +187,7 @@
       @Box(row.Box)
       @if (row.Branch is { } branch)
       {
-        <button type="button" class="branch" aria-expanded="@Aria(branch.IsOpen)" @onclick="() => _state.ToggleBranch(row.Box.Item)">
+        <button type="button" class="branch" aria-expanded="@Aria(branch.IsOpen)" @onclick="() => Opened.ToggleBranch(row.Box.Item)">
           <span class="sign" aria-hidden="true">@(branch.IsOpen ? "−" : "+")</span>
           <span class="@(branch.IsOpen ? "only-read" : null)">@branch.Count derived@(branch.Suspect > 0 ? "," : null)</span>
           @if (branch.Suspect > 0)
@@ -178,7 +217,7 @@
         </button>
       }
       <div class="row">
-        <button type="button" class="box" aria-pressed="@Aria(box.Item.Id == _selected)" aria-expanded="@(box.Hidden is not null || box.IsOpen ? Aria(box.IsOpen) : null)"
+        <button type="button" class="box @(Found is null || _found.Contains(box.Item.Id) ? null : "on-the-way")" aria-pressed="@Aria(box.Item.Id == _selected)" aria-expanded="@(box.Hidden is not null || box.IsOpen ? Aria(box.IsOpen) : null)"
                 @onclick="() => ClickAsync(box.Item)">
           <span class="facts">
             <code>@box.Item.Number</code> @box.Item.Status
@@ -206,6 +245,10 @@
           @if (box.AlsoLinkedTo.Count > 0)
           {
             <span class="also">also linked to @string.Join(", ", box.AlsoLinkedTo)</span>
+          }
+          @if (Content.MissingAt(box.Item) is { } missing)
+          {
+            <span class="missing">@missing</span>
           }
         </button>
         @if (box.IsOpen)

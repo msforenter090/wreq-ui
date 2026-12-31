@@ -1,7 +1,7 @@
 using Wreq.Web.Api;
-using Wreq.Web.Map;
+using Wreq.Web.Projects;
 
-namespace Wreq.Web.Tests.Map;
+namespace Wreq.Web.Tests.Projects;
 
 public sealed class ColumnsTests
 {
@@ -20,7 +20,7 @@ public sealed class ColumnsTests
     public void A_type_is_as_far_from_the_start_as_its_longest_way(string links, string columns)
     {
         var workflow = new Workflow(
-            [new("a", "A"), new("b", "B"), new("c", "C")],
+            [SmallProject.Type("a", "A"), SmallProject.Type("b", "B"), SmallProject.Type("c", "C")],
             [.. links.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(link => new LinkType(link, link[..1], link[2..3], link.EndsWith('!')))]);
 
         Assert.Equal(columns, string.Join(' ', Columns.Of(workflow).Select(type => type.Key + type.Value)));

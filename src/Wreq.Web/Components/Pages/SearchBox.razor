@@ -1,0 +1,64 @@
+@implements IDisposable
+@inject TimeProvider Clock
+
+@* Searches while the user is typing (REQ-9). *@
+<input type="search" aria-label="Search" placeholder="Search" maxlength="200" @bind="_words" @bind:event="oninput" @bind:after="SearchAsync" />
+
+@code {
+  // Between two letters of somebody who types. Without it, every letter would draw the whole map again.
+  private static readonly TimeSpan _pause = TimeSpan.FromMilliseconds(200);
+
+  // What was typed here, and does not come back from the address yet. By then, there can be more letters in the box.
+  private readonly List<string> _sent = [];
+  private CancellationTokenSource _waiting = new();
+  private string _words = "";
+  private string _inAddress = "";
+
+  /// <summary>The words in the address.</summary>
+  [Parameter, EditorRequired]
+  public string Words { get; set; } = "";
+
+  [Parameter, EditorRequired]
+  public EventCallback<string> OnSearch { get; set; }
+
+  public void Dispose() => StopWaiting();
+
+  protected override void OnParametersSet()
+  {
+    if (Words != _inAddress)
+    {
+      _inAddress = Words;
+      if (!_sent.Remove(Words))
+      {
+        _words = Words;
+      }
+    }
+  }
+
+  private async Task SearchAsync()
+  {
+    StopWaiting();
+    _waiting = new();
+    try
+    {
+      await Task.Delay(_pause, Clock, _waiting.Token);
+    }
+    catch (OperationCanceledException)
+    {
+      return;
+    }
+
+    var words = string.IsNullOrWhiteSpace(_words) ? "" : _words;
+    if (words != _inAddress)
+    {
+      _sent.Add(words);
+      await OnSearch.InvokeAsync(words);
+    }
+  }
+
+  private void StopWaiting()
+  {
+    _waiting.Cancel();
+    _waiting.Dispose();
+  }
+}

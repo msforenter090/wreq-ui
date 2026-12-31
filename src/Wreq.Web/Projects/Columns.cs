@@ -1,6 +1,6 @@
 using Wreq.Web.Api;
 
-namespace Wreq.Web.Map;
+namespace Wreq.Web.Projects;
 
 public static class Columns
 {

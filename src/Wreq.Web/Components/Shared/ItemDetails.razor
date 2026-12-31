@@ -1,13 +1,16 @@
 @inject NavigationManager Navigation
 
-@* The selected item, beside every view. *@
+@* The selected item, beside every view (REQ-15). *@
 <aside class="details" aria-label="Details">
   <div class="where">
     @if (Item is not null)
     {
       <span>@Words.Of(Item.Type) <code>@Item.Number</code> in @Item.Path</span>
     }
-    <button type="button" class="quiet square" aria-label="Close the details" @onclick="() => Navigation.NavigateTo(AddressOf(null))">✕</button>
+    @if (!IsReading)
+    {
+      <button type="button" class="quiet square" aria-label="Close the details" @onclick="Close">✕</button>
+    }
   </div>
   @if (Item is null)
   {
@@ -16,7 +19,28 @@
   else
   {
     <h2>@Item.Title</h2>
-    <p>Status: @Item.Status</p>
+    <p class="hint">Version @Item.Version, changed <Time Utc="Item.UpdatedAtUtc" /></p>
+    <div class="actions">
+      <StatusChoice @key="Item.Id" Content="Content" Item="Item" OnChanged="OnChanged" />
+      @if (!IsReading && Content.TextsOf(Item).Any())
+      {
+        <a class="button" href="@(Address with { View = ProjectView.Read })">Read</a>
+      }
+    </div>
+    <dl>
+      @foreach (var (field, text) in Fields(Item))
+      {
+        <dt @key="field.Name" class="@(field.IsMarkdown ? "wide" : null)">@Words.Of(field.Name)</dt>
+        @if (field.IsMarkdown)
+        {
+          <dd class="wide text"><Formatted Text="@text" /></dd>
+        }
+        else
+        {
+          <dd>@text</dd>
+        }
+      }
+    </dl>
     @foreach (var (words, links) in Links(Item))
     {
       <h3>@words</h3>
@@ -24,14 +48,18 @@
         @foreach (var (other, link) in links)
         {
           <li @key="link.Id">
-            <a href="@AddressOf(other.Id)"><code>@other.Number</code> @other.Title</a>
+            <a href="@Address.To(other)"><code>@other.Number</code> @other.Title</a>
             @if (link.Suspect)
             {
-              @(" ")<span class="suspect">suspect</span>
+              <span class="suspect">suspect: reviewed at version @link.ReviewedVersion, now @link.To.Version</span>
             }
           </li>
         }
       </ul>
+    }
+    @if (Content.MissingAt(Item) is { } missing)
+    {
+      <p class="missing">@missing</p>
     }
   }
 </aside>
@@ -44,8 +72,24 @@
   [Parameter, EditorRequired]
   public Item? Item { get; set; }
 
-  // The rest of the address stays, so the view beside does not change.
-  private string AddressOf(Guid? item) => Navigation.GetUriWithQueryParameter("item", item);
+  /// <summary>The links change only the item in it, so the view beside stays.</summary>
+  [Parameter, EditorRequired]
+  public ProjectAddress Address { get; set; } = null!;
+
+  [Parameter, EditorRequired]
+  public EventCallback OnChanged { get; set; }
+
+  // The texts are then beside the details already.
+  private bool IsReading => Address.View == ProjectView.Read;
+
+  private void Close() => Navigation.NavigateTo((Address with { Item = null }).ToString());
+
+  private IEnumerable<(Field Field, string Text)> Fields(Item item) =>
+    from field in Content.TypeOf(item).Fields
+    where field.Name != Item.TitleField && !(IsReading && field.IsMarkdown)
+    let text = item.TextOf(field.Name)
+    where text is not null
+    select (field, text);
 
   // First the items that this one depends on, and then those that depend on it.
   private IEnumerable<(string Words, IEnumerable<(Item Other, Link Link)> Links)> Links(Item item) =>

@@ -4,4 +4,7 @@
     <!-- Pages exist only where they are asked for by name, so a wrong address in a link is an answer 404 and not an exception. -->
     <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
   </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Markdig" />
+  </ItemGroup>
 </Project>

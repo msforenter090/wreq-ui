@@ -8,6 +8,7 @@ public sealed class ProjectContent
     private readonly Dictionary<Guid, Item> _items;
     private readonly ILookup<Guid, Link> _linksFrom;
     private readonly ILookup<Guid, Link> _linksTo;
+    private readonly Dictionary<string, string> _missing;
 
     public Project Project { get; }
 
@@ -30,6 +31,13 @@ public sealed class ProjectContent
         Links = [.. links.Where(link => _items.ContainsKey(link.From.Id) && _items.ContainsKey(link.To.Id))];
         _linksFrom = Links.ToLookup(link => link.From.Id);
         _linksTo = Links.ToLookup(link => link.To.Id);
+        _missing = (
+            from type in Columns.Of(workflow)
+            where type.Value == 0
+            let others = workflow.LinkTypes.Where(link => link.To == type.Key && link.From != type.Key).Select(link => link.From).ToHashSet()
+            where others.Count > 0
+            select (Type: type.Key, Others: workflow.ItemTypes.Where(other => others.Contains(other.Name)).Select(other => Words.Within(other.Name))))
+            .ToDictionary(type => type.Type, type => $"No {OneOf([.. type.Others])}");
     }
 
     /// <summary>An item that is known to be here, because a link or another part of the project has named it.</summary>
@@ -42,4 +50,26 @@ public sealed class ProjectContent
     public IEnumerable<Link> LinksFrom(Item item) => _linksFrom[item.Id];
 
     public IEnumerable<Link> LinksTo(Item item) => _linksTo[item.Id];
+
+    /// <summary>The links of an item, in both directions, that have to be reviewed.</summary>
+    public int CountSuspectLinks(Item item) =>
+        LinksFrom(item).Concat(LinksTo(item)).Where(link => link.Suspect).DistinctBy(link => link.Id).Count();
+
+    /// <summary>
+    /// What still has to link to an item, such as "No acceptance criterion or screen" (REQ-10). Null when something does. Only
+    /// the types at the start of a chain are checked. That their own items link to each other does not count.
+    /// </summary>
+    public string? MissingAt(Item item) =>
+        LinksTo(item).Any(link => this[link.From.Id].Type != item.Type) ? null : _missing.GetValueOrDefault(item.Type);
+
+    /// <summary>The fields with formatted texts that have a value.</summary>
+    public IEnumerable<(Field Field, string Text)> TextsOf(Item item) =>
+        from field in TypeOf(item).Fields
+        where field.IsMarkdown
+        let text = item.TextOf(field.Name)
+        where text is not null
+        select (field, text);
+
+    private static string OneOf(IReadOnlyList<string> words) =>
+        words.Count == 1 ? words[0] : $"{string.Join(", ", words.SkipLast(1))} or {words[^1]}";
 }

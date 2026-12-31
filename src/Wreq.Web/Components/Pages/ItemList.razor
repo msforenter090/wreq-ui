@@ -1,0 +1,118 @@
+@inject NavigationManager Navigation
+@inject IJSRuntime Js
+
+@* The items of a project as a list, next to a tree of their paths. The address says what it is limited to. *@
+<div class="list">
+  <nav class="paths" aria-label="Paths">
+    <ul>
+      @Branch(_paths)
+    </ul>
+  </nav>
+  <div class="listed">
+    <div class="limits">
+      <label>
+        Type
+        <select value="@(Address.Type ?? "")" @onchange="e => Go(Address with { Type = e.Value as string })">
+          <option value="">All types</option>
+          @foreach (var type in Content.Workflow.ItemTypes)
+          {
+            <option value="@type.Name">@Words.Of(type.Name)</option>
+          }
+        </select>
+      </label>
+      <label>
+        <input type="checkbox" checked="@Address.Unlinked" @onchange="e => Go(Address with { Unlinked = e.Value is true })" />
+        Nothing linked yet
+      </label>
+      <span role="status">@_items.Count of @Content.Items.Count items</span>
+    </div>
+    @if (Content.Items.Count == 0)
+    {
+      <p>This project has no items yet.</p>
+    }
+    else if (_items.Count == 0)
+    {
+      <p>There is no such item. <a href="@(new ProjectAddress(Address.Key) { View = Address.View, Item = Address.Item })">Show all items</a></p>
+    }
+    else
+    {
+      <table class="listing">
+        <thead>
+          <tr><th>Number</th><th>Title</th><th>Type</th><th>Status</th><th>Version</th></tr>
+        </thead>
+        <tbody>
+          @foreach (var item in _items)
+          {
+            <tr @key="item.Id">
+              <td><code>@item.Number</code></td>
+              <td>
+                <a href="@Address.To(item)" aria-current="@(item.Id == Address.ItemId ? "true" : null)">@item.Title</a>
+                @if (Content.CountSuspectLinks(item) is > 0 and var suspect)
+                {
+                  <span class="suspect">@suspect suspect</span>
+                }
+                @if (Content.MissingAt(item) is { } missing)
+                {
+                  <span class="missing">@missing</span>
+                }
+              </td>
+              <td data-label="Type">@Words.Of(item.Type)</td>
+              <td data-label="Status">@item.Status</td>
+              <td data-label="Version">@item.Version</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+  </div>
+</div>
+
+@code {
+  private PathTree _paths = null!;
+  private ProjectContent? _pathsOf;
+  private IReadOnlyList<Item> _items = [];
+  private string? _shown;
+
+  [Parameter, EditorRequired]
+  public ProjectContent Content { get; set; } = null!;
+
+  [Parameter, EditorRequired]
+  public ProjectAddress Address { get; set; } = null!;
+
+  protected override void OnParametersSet()
+  {
+    _items = Content.Filter(Address);
+    if (_pathsOf != Content)
+    {
+      (_paths, _pathsOf) = (PathTree.Of(Content), Content);
+    }
+  }
+
+  // An item that was selected in another view, or in the details, can be far down.
+  protected override async Task OnAfterRenderAsync(bool firstRender)
+  {
+    if (_shown != Address.Item)
+    {
+      _shown = Address.Item;
+      await Js.RunAsync("wreq.showSelected");
+    }
+  }
+
+  private void Go(ProjectAddress address) => Navigation.NavigateTo(address.ToString());
+
+  private RenderFragment Branch(PathTree path) =>
+    @<li @key="path.Path">
+      <a href="@(Address with { Path = path == _paths ? null : path.Path })" aria-current="@((Address.Path ?? _paths.Path) == path.Path ? "true" : null)">
+        <span>@path.Name</span> <span class="count">@path.Count</span>
+      </a>
+      @if (path.Below.Count > 0)
+      {
+        <ul>
+          @foreach (var below in path.Below)
+          {
+            @Branch(below)
+          }
+        </ul>
+      }
+    </li>;
+}

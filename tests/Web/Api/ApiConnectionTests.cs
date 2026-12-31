@@ -1,4 +1,5 @@
 using System.Net;
+using Microsoft.AspNetCore.Components;
 using Wreq.Web.Api;
 using Wreq.Web.Auth;
 
@@ -76,14 +77,18 @@ public sealed class ApiConnectionTests
         var questions = 0;
         _session.Changed += () => questions += _session.IsAsking ? 1 : 0;
 
-        var requests = new[] { CreateAsync(), CreateAsync(), CreateAsync() };
-        await WaitForQuestionAsync();
-        _session.SignedInAgain("new-token");
+        // On a page, everything runs one after the other.
+        await Dispatcher.CreateDefault().InvokeAsync(async () =>
+        {
+            var requests = new[] { CreateAsync(), CreateAsync(), CreateAsync() };
+            await WaitForQuestionAsync();
+            _session.SignedInAgain("new-token");
 
-        // This refusal is about the old token too, but there is a new one by now.
-        late.SetResult();
+            // This refusal is about the old token too, but there is a new one by now.
+            late.SetResult();
 
-        Assert.All(await Task.WhenAll(requests), result => Assert.True(result.IsSuccess));
+            Assert.All(await Task.WhenAll(requests), result => Assert.True(result.IsSuccess));
+        });
         Assert.Equal(1, questions);
     }
 
@@ -115,12 +120,13 @@ public sealed class ApiConnectionTests
             .Answer(HttpStatusCode.OK, """
                 {
                   "name": "wreq", "version": 1,
-                  "itemTypes": [{ "name": "requirement", "kind": "item", "prefix": "REQ", "fields": [], "statuses": ["draft"], "initialStatus": "draft" }],
+                  "itemTypes": [{ "name": "requirement", "kind": "item", "prefix": "REQ", "fields": [{ "name": "text", "type": "markdown", "required": true, "values": [], "min": null, "max": null }], "statuses": ["draft"], "initialStatus": "draft" }],
                   "linkTypes": [{ "name": "verifies", "from": "criterion", "to": "requirement", "suspectOnChange": true, "required": true }]
                 }
                 """)
-            .Answer(HttpStatusCode.OK, $$"""{ "items": [{ "id": "{{id}}", "number": "REQ-1", "type": "requirement", "path": "~/a", "version": 1, "status": "draft", "fields": { "title": "Pay", "estimate": 3 } }] }""")
-            .Answer(HttpStatusCode.OK, $$"""{ "items": [{ "id": "{{id}}", "type": "verifies", "from": { "id": "{{other}}", "number": "AC-1" }, "to": { "id": "{{id}}", "number": "REQ-1" }, "suspect": true }] }""")
+            .Answer(HttpStatusCode.OK, $$"""{ "items": [{ "id": "{{id}}", "number": "REQ-1", "type": "requirement", "path": "~/a", "version": 2, "versionOpen": false, "revision": 5, "status": "draft", "fields": { "title": "Pay", "estimate": 3 }, "updatedAtUtc": "2027-01-01T08:30:00Z" }] }""")
+            .Answer(HttpStatusCode.OK, $$"""{ "items": [{ "id": "{{id}}", "type": "verifies", "from": { "id": "{{other}}", "number": "AC-1", "version": 1 }, "to": { "id": "{{id}}", "number": "REQ-1", "version": 2 }, "suspect": true, "reviewedVersion": 1 }] }""")
+            .Answer(HttpStatusCode.OK, $$"""{ "id": "{{id}}" }""")
             .Answer(HttpStatusCode.OK, $$"""{ "id": "{{id}}", "name": "Ana", "email": "ana@example.org" }""")
             .Answer(HttpStatusCode.NoContent)
             .Answer(HttpStatusCode.OK, $$"""{ "items": [{ "id": "{{id}}", "name": "Laptop", "createdAtUtc": "2027-01-01T00:00:00Z", "lastUsedAtUtc": null, "expiresAtUtc": "2027-04-01T00:00:00Z" }] }""")
@@ -135,11 +141,16 @@ public sealed class ApiConnectionTests
         Assert.Equal([new WorkflowRef("wreq", 1)], (await _projects.ListWorkflowsAsync(Ct)).Value);
 
         var workflow = (await _projects.GetWorkflowAsync("a b", Ct)).Value;
-        Assert.Equal(new ItemType("requirement", "REQ"), Assert.Single(workflow.ItemTypes));
+        var type = Assert.Single(workflow.ItemTypes);
+        Assert.Equal(("requirement", "REQ", new Field("text", "markdown"), "draft"), (type.Name, type.Prefix, Assert.Single(type.Fields), Assert.Single(type.Statuses)));
         Assert.Equal(new LinkType("verifies", "criterion", "requirement", Required: true), Assert.Single(workflow.LinkTypes));
         var item = Assert.Single((await items.ListAsync("a b", Ct)).Value);
         Assert.Equal((id, "REQ-1", "requirement", "~/a", "draft", "Pay"), (item.Id, item.Number, item.Type, item.Path, item.Status, item.Title));
-        Assert.Equal(new Link(id, "verifies", new LinkEnd(other), new LinkEnd(id), Suspect: true), Assert.Single((await links.ListAsync("a b", Ct)).Value));
+        Assert.Equal((2, 5, "3", null, new DateTime(2027, 1, 1, 8, 30, 0)), (item.Version, item.Revision, item.TextOf("estimate"), item.TextOf("text"), item.UpdatedAtUtc));
+        Assert.Equal(
+            new Link(id, "verifies", new LinkEnd(other, 1), new LinkEnd(id, 2), Suspect: true, ReviewedVersion: 1),
+            Assert.Single((await links.ListAsync("a b", Ct)).Value));
+        Assert.True((await items.ChangeStatusAsync("a b", id, 5, "approved", Ct)).IsSuccess);
 
         Assert.Equal(new Account(id, "Ana", "ana@example.org"), (await account.GetAsync(Ct)).Value);
         Assert.True((await account.ChangePasswordAsync("a", "b", Ct)).IsSuccess);
@@ -158,6 +169,7 @@ public sealed class ApiConnectionTests
                 "GET v1/projects/a%20b/workflow Bearer old-token",
                 "GET v1/projects/a%20b/items Bearer old-token",
                 "GET v1/projects/a%20b/links Bearer old-token",
+                $$"""PUT v1/projects/a%20b/items/{{id}}/status Bearer old-token {"revision":5,"status":"approved"}""",
                 "GET v1/account Bearer old-token",
                 """PUT v1/account/password Bearer old-token {"currentPassword":"a","newPassword":"b"}""",
                 "GET v1/account/tokens Bearer old-token",

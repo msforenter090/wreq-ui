@@ -1,0 +1,39 @@
+using Wreq.Web.Projects;
+
+namespace Wreq.Web.Tests.Projects;
+
+public sealed class ProjectAddressTests
+{
+    // AC-40, and the example in REQ-29
+    [Fact]
+    public void The_address_holds_everything_that_is_shown()
+    {
+        var address = new ProjectAddress("WREQUI")
+        {
+            View = ProjectView.Items,
+            Path = "~/functional",
+            Type = "requirement",
+            Search = "map & list",
+            Unlinked = true,
+            Item = "x",
+        };
+
+        Assert.Equal("/projects/WREQUI/items?path=~/functional&type=requirement&unlinked=true&q=map%20%26%20list&item=x", address.ToString());
+        Assert.Equal("/projects/WREQUI/read?item=x", new ProjectAddress("WREQUI") { View = ProjectView.Read, Item = "x" }.ToString());
+        Assert.Equal("/projects/a%2Fb", new ProjectAddress("a/b") { Search = "", Type = "" }.ToString());
+    }
+
+    [Theory]
+    [InlineData(null, ProjectView.Map)]
+    [InlineData("items", ProjectView.Items)]
+    [InlineData("Read", ProjectView.Read)]
+    [InlineData("map", null)]
+    public void The_view_is_read_from_the_address(string? part, ProjectView? view) => Assert.Equal(view, ProjectAddress.ReadView(part));
+
+    [Fact]
+    public void Anything_can_be_in_the_place_of_the_item()
+    {
+        Assert.Null(new ProjectAddress("SHOP") { Item = "nothing" }.ItemId);
+        Assert.Equal(SmallProject.IdOf("REQ-1"), new ProjectAddress("SHOP") { Item = SmallProject.IdOf("REQ-1").ToString() }.ItemId);
+    }
+}

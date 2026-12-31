@@ -12,9 +12,14 @@ window.wreq = {
     this.before.pop()?.focus();
   },
 
-  // An item that was selected in another way than by a click on it can be anywhere on the map.
+  // An item that was selected in another way than by a click on it can be anywhere in the view.
   showSelected() {
     document.querySelector(".map [aria-pressed=true]")?.scrollIntoView({ block: "center", inline: "nearest" });
+    document.querySelector(".listing tr:has([aria-current=true])")?.scrollIntoView({ block: "nearest" });
+  },
+
+  showPart(id) {
+    document.getElementById(id)?.scrollIntoView();
   },
 
   // The answer changes the cookie. The ticket works only once, and the token is never here.

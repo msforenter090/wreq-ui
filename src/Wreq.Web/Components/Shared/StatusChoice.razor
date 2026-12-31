@@ -1,0 +1,57 @@
+@inject IItemApi Items
+
+@* The status of an item, and a menu to change it. It is saved at once (REQ-17). *@
+<button type="button" class="state" popovertarget="statuses">Status: @(_chosen ?? Item.Status) <span aria-hidden="true">▾</span></button>
+<div id="statuses" class="menu" popover>
+  @foreach (var status in Content.TypeOf(Item).Statuses)
+  {
+    <button type="button" popovertarget="statuses" popovertargetaction="hide" aria-current="@(status == Item.Status ? "true" : null)"
+            @onclick="() => ChangeAsync(status)">@status</button>
+  }
+</div>
+@if (_error is not null)
+{
+  <div class="problem" role="alert">
+    <p>@(_error.IsChangedElsewhere ? "The status was not saved, because the item was changed elsewhere in the meantime. This is its current state." : _error.Message)</p>
+  </div>
+}
+
+@code {
+  // Only until the API has answered, and the project was read again.
+  private string? _chosen;
+  private ApiError? _error;
+
+  [Parameter, EditorRequired]
+  public ProjectContent Content { get; set; } = null!;
+
+  [Parameter, EditorRequired]
+  public Item Item { get; set; } = null!;
+
+  [Parameter, EditorRequired]
+  public EventCallback OnChanged { get; set; }
+
+  // It is not cancelled when the user goes on to another item: what they have chosen should be stored, and then be shown.
+  private async Task ChangeAsync(string status)
+  {
+    if (_chosen is not null || status == Item.Status)
+    {
+      return;
+    }
+
+    (_chosen, _error) = (status, null);
+    try
+    {
+      _error = (await Items.ChangeStatusAsync(Content.Project.Key, Item.Id, Item.Revision, status, CancellationToken.None)).Error;
+
+      // Also when it was refused: then the page does not show what is stored.
+      if (_error?.Kind is null or ApiErrorKind.Refused)
+      {
+        await OnChanged.InvokeAsync();
+      }
+    }
+    finally
+    {
+      _chosen = null;
+    }
+  }
+}

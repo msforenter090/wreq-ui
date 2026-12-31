@@ -2,7 +2,7 @@
 
 The web UI of [wreq](https://github.com/msforenter090/wreq), which keeps the requirements of software projects under control. It is a program of its own and uses only the API of wreq.
 
-**State:** being built. Signing in, the account with the tokens for AI agents, and the list of projects work, and a project can be seen as a map. The list of items, their details in full and the forms follow. What the UI has to do is in the repository of wreq, in [`examples/wreq-ui`](https://github.com/msforenter090/wreq/tree/master/examples/wreq-ui).
+**State:** being built. Signing in, the account with the tokens for AI agents, and the list of projects work. The items of a project can be seen as a map or a list, searched and read, and their status can be changed. The forms to create and edit items follow. What the UI has to do is in the repository of wreq, in [`examples/wreq-ui`](https://github.com/msforenter090/wreq/tree/master/examples/wreq-ui).
 
 ## What has to be installed
 
@@ -24,9 +24,15 @@ The UI is then at http://localhost:5090. Sign in with the email address and the 
 |---|---|
 | `/` | All projects: open, create or delete one |
 | `/projects/{key}` | The map of a project: the types of its workflow, and below them the items of each path with what links to them |
+| `/projects/{key}/items` | The same items as a list, limited to a path, a type, or those that nothing links to yet |
+| `/projects/{key}/read?item={id}` | The texts of one item in full width, with a table of contents. **Read** in the details leads there |
 | `/account` | Your account: tokens for AI agents, and the password. The menu at your name leads there |
 
-A new project needs a workflow. Load one with the command `seed-workflow` of wreq. To have a map to look at, load the requirements of wreq itself too: its README says how.
+The search box is in every view, and what is shown is in the address. So an address can be a bookmark, or be sent to somebody.
+
+A new project needs a workflow. Load one with the command `seed-workflow` of wreq.
+
+To have something to look at, stop wreq and run `scripts/reseed.sh` in its repository. It makes a new database with two projects, the requirements of wreq and those of this UI. It keeps the users, and the old database as a file beside it.
 
 ## Settings
 

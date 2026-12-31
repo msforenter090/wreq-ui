@@ -1,0 +1,116 @@
+@implements IDisposable
+@inject NavigationManager Navigation
+@inject IJSRuntime Js
+
+@* The texts of an item in the large area of the page (REQ-40). The details beside it have the rest. *@
+<SectionContent SectionName="tools">
+  <a class="button" href="@Back">Close</a>
+</SectionContent>
+<div class="reading" @key="Item?.Id">
+  @if (Item is null || _texts.Count == 0)
+  {
+    <p>@(Item is null ? "No item is selected." : "This item has no text to read.")</p>
+  }
+  else
+  {
+    <PageTitle>@Item.Number @Item.Title – wreq</PageTitle>
+    @if (_parts.Count > 1)
+    {
+      <nav class="contents" aria-label="Contents">
+        <ul>
+          @foreach (var part in _parts)
+          {
+            <li style="--level: @(part.Level - _parts.Min(other => other.Level))"><a href="@Address#@part.Id" @onclick="() => ShowPartAsync(part.Id)">@part.Words</a></li>
+          }
+        </ul>
+      </nav>
+    }
+    <article>
+      <h2 @ref="_title" tabindex="-1">@Item.Title</h2>
+      @foreach (var (name, text) in _texts)
+      {
+        @if (name is not null)
+        {
+          <h3 id="@name.Id">@name.Words</h3>
+        }
+        <div class="text">@text.Html</div>
+      }
+    </article>
+  }
+</div>
+
+@code {
+  private const int NameLevel = 3;
+  private readonly List<(TextPart? Name, FormattedText Text)> _texts = [];
+  private List<TextPart> _parts = [];
+  private Item? _item;
+  private bool _isNew;
+  private ElementReference _title;
+
+  [Parameter, EditorRequired]
+  public ProjectContent Content { get; set; } = null!;
+
+  /// <summary>Null when the address names no item of this project.</summary>
+  [Parameter, EditorRequired]
+  public Item? Item { get; set; }
+
+  [Parameter, EditorRequired]
+  public ProjectAddress Address { get; set; } = null!;
+
+  /// <summary>The view that the user came from.</summary>
+  [Parameter, EditorRequired]
+  public ProjectAddress Back { get; set; } = null!;
+
+  public void Dispose() => Navigation.LocationChanged -= GoToPart;
+
+  protected override void OnInitialized() => Navigation.LocationChanged += GoToPart;
+
+  protected override void OnParametersSet()
+  {
+    if (_item == Item)
+    {
+      return;
+    }
+
+    _isNew = _item?.Id != Item?.Id;
+    _item = Item;
+    _texts.Clear();
+    var ids = new PartIds();
+    var texts = Item is null ? [] : Content.TextsOf(Item).ToList();
+    foreach (var (field, text) in texts)
+    {
+      // The only text of an item needs no name. That is so in every document.
+      var name = texts.Count == 1 ? null : new TextPart(NameLevel, Words.Of(field.Name), ids.Next(Words.Of(field.Name)));
+      _texts.Add((name, FormattedText.Of(text, name is null ? NameLevel : NameLevel + 1, ids)));
+    }
+
+    _parts = [.. _texts.SelectMany(text => text.Name is null ? text.Text.Parts : [text.Name, .. text.Text.Parts])];
+  }
+
+  protected override async Task OnAfterRenderAsync(bool firstRender)
+  {
+    if (!_isNew || _texts.Count == 0)
+    {
+      return;
+    }
+
+    // From here, the keys scroll the text.
+    _isNew = false;
+    await _title.FocusAsync();
+    await ShowPartInAddressAsync();
+  }
+
+  // For the back button. A click on a link to a part does not get here.
+  private void GoToPart(object? sender, LocationChangedEventArgs e) => _ = InvokeAsync(ShowPartInAddressAsync);
+
+  private async Task ShowPartInAddressAsync()
+  {
+    if (Navigation.ToAbsoluteUri(Navigation.Uri).Fragment is { Length: > 1 } part)
+    {
+      await ShowPartAsync(Uri.UnescapeDataString(part[1..]));
+    }
+  }
+
+  // Blazor does it by itself only when the text is there already, and when the heading has no letters such as "ö".
+  private Task ShowPartAsync(string id) => Js.RunAsync("wreq.showPart", id);
+}

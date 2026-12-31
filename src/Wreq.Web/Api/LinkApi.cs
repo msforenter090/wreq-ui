@@ -2,9 +2,11 @@ namespace Wreq.Web.Api;
 
 /// <param name="From">The item that depends on the other one.</param>
 /// <param name="Suspect">The target has changed since somebody last looked at the link, so it may not fit any more.</param>
-public sealed record Link(Guid Id, string Type, LinkEnd From, LinkEnd To, bool Suspect);
+/// <param name="ReviewedVersion">The version of the target that somebody last looked at.</param>
+public sealed record Link(Guid Id, string Type, LinkEnd From, LinkEnd To, bool Suspect, int ReviewedVersion);
 
-public sealed record LinkEnd(Guid Id);
+/// <param name="Version">The current version of the item.</param>
+public sealed record LinkEnd(Guid Id, int Version);
 
 public interface ILinkApi
 {

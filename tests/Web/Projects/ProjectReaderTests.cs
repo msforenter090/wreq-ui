@@ -79,8 +79,8 @@ public sealed class ProjectReaderTests
     private Task<ApiResult<ProjectContent>> ReadAsync() => new ProjectReader(_projects, _items, _links).ReadAsync("SHOP", _ct);
 
     private static Item ItemOf(string number, string type) =>
-        new(SmallProject.IdOf(number), number, type, "~", "draft", new Dictionary<string, System.Text.Json.JsonElement>());
+        new(SmallProject.IdOf(number), number, type, "~", 1, 1, "draft", new Dictionary<string, System.Text.Json.JsonElement>(), DateTime.UnixEpoch);
 
     private static Link LinkOf(string from, string to) =>
-        new(Guid.NewGuid(), "verifies", new LinkEnd(SmallProject.IdOf(from)), new LinkEnd(SmallProject.IdOf(to)), Suspect: false);
+        new(Guid.NewGuid(), "verifies", new LinkEnd(SmallProject.IdOf(from), 1), new LinkEnd(SmallProject.IdOf(to), 1), Suspect: false, ReviewedVersion: 1);
 }

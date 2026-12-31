@@ -1,0 +1,20 @@
+@* A Markdown text within a page. It is only made anew when the text has changed. *@
+@_html
+
+@code {
+  // Under the title of an item.
+  private const int TopLevel = 3;
+  private MarkupString _html;
+  private string? _text;
+
+  [Parameter, EditorRequired]
+  public string Text { get; set; } = "";
+
+  protected override void OnParametersSet()
+  {
+    if (_text != Text)
+    {
+      (_text, _html) = (Text, FormattedText.Of(Text, TopLevel).Html);
+    }
+  }
+}

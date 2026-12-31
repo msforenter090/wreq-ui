@@ -176,7 +176,7 @@ public sealed class MapLayoutTests
     public void The_columns_follow_from_the_workflow()
     {
         var workflow = new Workflow(
-            [new("probe", "P"), new("risk", "R"), new("measure", "M"), new("note", "N")],
+            [SmallProject.Type("probe", "P"), SmallProject.Type("risk", "R"), SmallProject.Type("measure", "M"), SmallProject.Type("note", "N")],
             [
                 new("checks", "probe", "measure", Required: false),
                 new("finds", "probe", "risk", Required: false),
@@ -200,13 +200,13 @@ public sealed class MapLayoutTests
     public void A_link_that_leads_to_a_later_column_is_named()
     {
         var workflow = new Workflow(
-            [new("a", "A"), new("b", "B"), new("c", "C")],
+            [SmallProject.Type("a", "A"), SmallProject.Type("b", "B"), SmallProject.Type("c", "C")],
             [new("toB", "a", "b", Required: true), new("toC", "b", "c", Required: true), new("toA", "c", "a", Required: false)]);
         var map = new SmallProject(workflow).With("~", "A-1", "B-1", "C-1")
             .Link("toB", "A-1", "B-1").Link("toC", "B-1", "C-1").Link("toA", "C-1", "A-1", suspect: true).Map();
         Assert.Equal(1, MapLayout.Of(map, _state).Paths.Single().Hidden!.Suspect);
 
-        _state.ShowAll(map, "a");
+        _state.ShowAll(map, map.Items);
 
         Assert.Equal("C-1 ^To a A-1! | B-1 [A-1]", Drawn(map));
     }
@@ -215,6 +215,34 @@ public sealed class MapLayoutTests
 
     private Dictionary<string, MapBox> Boxes(ProjectMap map) =>
         MapLayout.Of(map, _state).Paths.SelectMany(path => path.Items).ToDictionary(row => row.Box.Item.Number, row => row.Box);
+
+    // AC-13
+    [Theory]
+    [InlineData("AC-2", "REQ-1 | AC-2")]
+    [InlineData("BT-1", "REQ-1\n  REQ-2! | AC-1! [BT-1]")]
+    [InlineData("SCR-1", "REQ-1\n  REQ-2! | SCR-1 also REQ-4\nREQ-4 | SCR-1 also REQ-2")]
+    [InlineData("REQ-3", "REQ-1\n  REQ-2!\n    REQ-3 ^Derived from REQ-4")]
+    [InlineData("REQ-1 AC-1", "REQ-1\n  REQ-2! | AC-1!")]
+    [InlineData("", "")]
+    public void Only_what_was_found_and_the_way_to_it_is_shown(string found, string drawn)
+    {
+        var map = new SmallProject().With("~/a", "REQ-1", "REQ-2", "REQ-3", "AC-1", "AC-2", "BT-1").With("~/b", "REQ-4", "REQ-5").With("~/c", "ADR-1")
+            .Link("derivesFrom", "REQ-2", "REQ-1", suspect: true).Link("derivesFrom", "REQ-3", "REQ-2").Link("derivesFrom", "REQ-3", "REQ-4")
+            .Link("verifies", "AC-1", "REQ-2", suspect: true).Link("verifies", "AC-2", "REQ-1").Link("tests", "BT-1", "AC-1")
+            .Link("implements", "SCR-1", "REQ-2").Link("implements", "SCR-1", "REQ-4").With("~/screens", "SCR-1").Map();
+        var items = found.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(number => map.Content[SmallProject.IdOf(number)]).ToList();
+
+        var only = map.Only(items);
+        _state.ShowAll(only, items);
+
+        Assert.Equal(drawn, Drawn(only));
+        Assert.Equal(drawn.Length == 0 ? 0 : drawn.Contains("REQ-4 |", StringComparison.Ordinal) ? 2 : 1, only.Paths.Count);
+
+        // What is closed again counts only what can be opened. The whole map stays as it was.
+        _state.CloseAll();
+        Assert.All(MapLayout.Of(only, _state).Paths.Where(_ => found == "AC-2"), path => Assert.Equal("1 REQ, 1 AC", path.Hidden!.Items));
+        Assert.Equal("3 REQ, 2 AC, 1 SCR, 1 BT", MapLayout.Of(map, _state).Paths[0].Hidden!.Items);
+    }
 
     private string Drawn(ProjectMap map) => MapText.Of(MapLayout.Of(map, _state));
 }

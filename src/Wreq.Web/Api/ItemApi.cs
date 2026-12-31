@@ -3,22 +3,42 @@ using System.Text.Json;
 namespace Wreq.Web.Api;
 
 /// <param name="Number">For people, such as <c>REQ-42</c>. Addresses use the id.</param>
+/// <param name="Revision">Goes up with every change. A change has to say which one it is based on.</param>
 /// <param name="Fields">The fields that have a value, in the order of the workflow: texts and whole numbers.</param>
 public sealed record Item(
-    Guid Id, string Number, string Type, string Path, string Status, IReadOnlyDictionary<string, JsonElement> Fields)
+    Guid Id,
+    string Number,
+    string Type,
+    string Path,
+    int Version,
+    int Revision,
+    string Status,
+    IReadOnlyDictionary<string, JsonElement> Fields,
+    DateTime UpdatedAtUtc)
 {
+    public const string TitleField = "title";
+
     /// <summary>The only field that every workflow has.</summary>
-    public string Title => Fields["title"].GetString()!;
+    public string Title => Fields[TitleField].GetString()!;
+
+    /// <summary>The value of a field as a text. Null when it has none.</summary>
+    public string? TextOf(string field) => Fields.TryGetValue(field, out var value) ? value.ToString() : null;
 }
 
 public interface IItemApi
 {
     /// <summary>All items of a project. Those of one type are in the order of their numbers.</summary>
     Task<ApiResult<IReadOnlyList<Item>>> ListAsync(string project, CancellationToken ct);
+
+    /// <param name="revision">The one that the user has seen. When the item was changed since then, nothing is stored.</param>
+    Task<ApiResult> ChangeStatusAsync(string project, Guid item, int revision, string status, CancellationToken ct);
 }
 
 public sealed class ItemApi(ApiConnection api) : IItemApi
 {
     public Task<ApiResult<IReadOnlyList<Item>>> ListAsync(string project, CancellationToken ct) =>
         api.ListAsync<Item>($"{ProjectApi.PathOf(project)}/items", ct);
+
+    public Task<ApiResult> ChangeStatusAsync(string project, Guid item, int revision, string status, CancellationToken ct) =>
+        api.PutAsync($"{ProjectApi.PathOf(project)}/items/{item}/status", new { revision, status }, ct);
 }

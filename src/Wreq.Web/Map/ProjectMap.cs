@@ -20,7 +20,13 @@ public sealed class ProjectMap
     private readonly ILookup<Guid, Link> _named;
     private readonly ILookup<string, Item> _paths;
 
+    // Null when nothing is hidden.
+    private readonly HashSet<Guid>? _shown;
+
     public ProjectContent Content { get; }
+
+    /// <summary>The items that have a place on this map.</summary>
+    public IEnumerable<Item> Items => Content.Items.Where(IsShown);
 
     /// <summary>The paths that have a row, each one before those below it.</summary>
     public IReadOnlyList<string> Paths { get; }
@@ -54,25 +60,59 @@ public sealed class ProjectMap
         Paths = [.. _paths.Select(path => path.Key).OrderBy(path => path.Replace('/', '\0'), StringComparer.Ordinal)];
     }
 
+    private ProjectMap(ProjectMap whole, HashSet<Guid> shown)
+    {
+        (Content, _columns, _treeLinks) = (whole.Content, whole._columns, whole._treeLinks);
+        (_beside, _derived, _named, _paths, _shown) = (whole._beside, whole._derived, whole._named, whole._paths, shown);
+        Paths = [.. whole.Paths.Where(path => _paths[path].Any(IsShown))];
+    }
+
+    /// <summary>The same map with nothing but these items, and those that lead to their places (REQ-9).</summary>
+    public ProjectMap Only(IEnumerable<Item> items)
+    {
+        var shown = new HashSet<Guid>();
+        foreach (var item in items)
+        {
+            Add(item);
+        }
+
+        return new ProjectMap(this, shown);
+
+        void Add(Item item)
+        {
+            if (!shown.Add(item.Id))
+            {
+                return;
+            }
+
+            foreach (var way in TreeLinkOf(item) is { } link ? [link] : LinesFrom(item))
+            {
+                Add(Content[way.To.Id]);
+            }
+        }
+    }
+
     public int ColumnOf(string type) => _columns[type];
 
     /// <summary>The items of a path that are not indented under another one.</summary>
-    public IEnumerable<Item> ItemsAt(string path) => _paths[path].Where(item => !_treeLinks.ContainsKey(item.Id));
+    public IEnumerable<Item> ItemsAt(string path) => _paths[path].Where(item => !_treeLinks.ContainsKey(item.Id) && IsShown(item));
 
     /// <summary>The items that are indented under this one.</summary>
-    public IEnumerable<Item> DerivedFrom(Item item) => _derived[item.Id];
+    public IEnumerable<Item> DerivedFrom(Item item) => _derived[item.Id].Where(IsShown);
 
     /// <summary>The link that says under which item this one is indented.</summary>
     public Link? TreeLinkOf(Item item) => _treeLinks.GetValueOrDefault(item.Id);
 
     /// <summary>The items on the right of this one.</summary>
-    public IEnumerable<LinkedItem> LinkedTo(Item item) => _beside[item.Id];
+    public IEnumerable<LinkedItem> LinkedTo(Item item) => _beside[item.Id].Where(linked => IsShown(linked.Item));
 
     /// <summary>The links that lead to the items this one is beside of. It is in the row of a path when there are none.</summary>
     public IEnumerable<Link> LinesFrom(Item item) => Content.LinksFrom(item).Where(IsLine);
 
     /// <summary>The links that no line shows. So a label names their targets.</summary>
     public IEnumerable<Link> NamedAbove(Item item) => _named[item.Id];
+
+    private bool IsShown(Item item) => _shown?.Contains(item.Id) ?? true;
 
     private bool IsLine(Link link) => ColumnOf(Content[link.To.Id].Type) < ColumnOf(Content[link.From.Id].Type);
 

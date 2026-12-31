@@ -19,7 +19,8 @@ What the UI must do is in the repository of wreq, in `examples/wreq-ui/seed.yaml
 |---|---|
 | `Api` | The requests to the API, and the UI's own models of the answers |
 | `Auth` | The sign-in: cookie, session of an open page, signing out |
-| `Projects` | A project as it was read: all items and links, and the words for the names in its workflow |
+| `Projects` | A project as it was read: all items and links, what is found in it, its address, and the words for the names in its workflow |
+| `Texts` | Markdown, made into safe HTML with Markdig |
 | `Map` | What there is to draw on the map, without drawing it |
 | `Components/Pages` | The pages, and the boxes that belong to one page |
 | `Components/Shared` | What several pages use |
@@ -38,8 +39,13 @@ What the UI must do is in the repository of wreq, in `examples/wreq-ui/seed.yaml
 - Pages are not drawn on the server first (`prerender: false`), because then everything would be read twice. Pages that change the cookie are answers to plain requests: `[ExcludeFromInteractiveRouting]`.
 - What a component calls after an event must be an `EventCallback`, not a `Func`. Only then does Blazor draw the parent again.
 - A page about a project reads all of it with `IProjectReader`, and gets a `ProjectContent`. That is never corrected, but read again (ADR-6).
-- The selected item is in the address (REQ-29), so a link selects it. A click on the map shows its effect at once and changes the address afterwards; `MapView` tells the two ways apart.
+- All views of a project are one page (`ProjectPage`, `ProjectViews`), so another view reads nothing again. What is limited and selected is only in the address (REQ-29): make each link from `ProjectAddress`, `Address with { … }`.
+- Tools that belong to one view are in its `SectionContent` named `tools`, and appear in the bar.
+- The search runs on what was read (`ItemFilter`), and has to find the same as the API.
+- `FormattedText` is the only place that makes HTML from a text, and links in it are written by `SafeLinks`. Never use `MarkupString` anywhere else (REQ-16).
+- A link on the page selects an item. A click on the map shows its effect at once and changes the address afterwards; `MapView` tells the two ways apart.
 - How the map is made is in `examples/wreq-ui/docs/drawing-a-project.md`. `ProjectMap` knows where an item belongs, `MapState` what is open, and `MapLayout` what there is to draw. Rules belong there and not into `MapView.razor`. The lines are borders in `app.css`, because only the browser knows how high a box is.
+- A change is sent with the revision that the user has seen. When somebody else was faster (`ApiError.IsChangedElsewhere`), read the project again and say so. `StatusChoice` shows how.
 - A color has one name in `app.css`, with a light and a dark value. `ColorTests` checks that, and that it can be read.
 - The browser refuses everything from other servers, and scripts that are not files of the UI (`AddSafetyHeaders`). So no `<script>` with code and no `onclick="..."` in a page.
 - Names of item types, fields, statuses and links are never in the code, except for the words of `derivesFrom` (REQ-28).
@@ -50,6 +56,7 @@ What the UI must do is in the repository of wreq, in `examples/wreq-ui/seed.yaml
 
 1. Find the requirement. If there is none, propose one with its criteria.
 2. Write the test, and name the criterion in it: `// AC-58`.
+   A project for a test is made with `SmallProject`. `PageTest.OpenProject` opens its page by the address, so links to other views work too.
 3. See the new test fail once: break the code on purpose and look whether it notices.
 4. **Try it in a real browser.** Tests of components do not notice when Blazor does not draw something again, or when the browser refuses a script.
 5. When the API changes too, change it in the same step, on a branch with the same name.

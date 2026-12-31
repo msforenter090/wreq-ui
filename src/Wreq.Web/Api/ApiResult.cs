@@ -21,6 +21,9 @@ public enum ApiErrorKind
 public sealed record ApiError(
     ApiErrorKind Kind, string Message, string? Code = null, IReadOnlyDictionary<string, string[]>? Fields = null)
 {
+    /// <summary>Somebody else has changed the item since the user has seen it, so nothing was stored.</summary>
+    public bool IsChangedElsewhere => Code is "item.staleRevision" or "item.concurrentUpdate";
+
     /// <summary>For what only the UI can know, such as a password that was not typed twice in the same way.</summary>
     public static ApiError About(string field, string message, string problem) =>
         new(ApiErrorKind.Refused, message, Fields: new Dictionary<string, string[]> { [field] = [problem] });

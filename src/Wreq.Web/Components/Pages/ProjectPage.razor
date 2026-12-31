@@ -1,36 +1,55 @@
 @page "/projects/{Key}"
+@page "/projects/{Key}/{View}"
 @inject IProjectReader Reader
 @inject NavigationManager Navigation
 
 <PageTitle>@Key – wreq</PageTitle>
-<SectionContent SectionName="place">
-  <h1 class="place">@(_name ?? Key)</h1>
-</SectionContent>
-<Loaded T="ProjectContent" @key="Key" Source="ReadAsync">
-  <div class="project">
-    <MapView Content="context" Selected="SelectedId" OnSelect="Select" />
-    @if (Item is not null)
-    {
-      <ItemDetails Content="context" Item="@(SelectedId is { } id ? context.Find(id) : null)" />
-    }
-  </div>
-</Loaded>
+@if (ProjectAddress.ReadView(View) is { } view)
+{
+  <SectionContent SectionName="place">
+    <h1 class="place">@(_name ?? Key)</h1>
+  </SectionContent>
+  <Loaded @ref="_loaded" T="ProjectContent" @key="Key" Source="ReadAsync">
+    <ProjectViews Content="context" OnChanged="() => _loaded!.ReloadAsync()"
+                  Address="new(Key) { View = view, Path = Path, Type = Type, Unlinked = Unlinked == Yes, Search = Search, Item = Item }" />
+  </Loaded>
+}
 
 @code {
+  private const string Yes = "true";
+  private Loaded<ProjectContent>? _loaded;
   private string? _name;
   private string? _nameOf;
 
   [Parameter]
   public string Key { get; set; } = "";
 
-  /// <summary>The id of the selected item. It is in the address, so it can be anything (REQ-29).</summary>
+  /// <summary>All views are one page. So changing between them reads nothing again, and what is open on the map stays open.</summary>
+  [Parameter]
+  public string? View { get; set; }
+
+  [SupplyParameterFromQuery]
+  private string? Path { get; set; }
+
+  [SupplyParameterFromQuery]
+  private string? Type { get; set; }
+
+  [SupplyParameterFromQuery]
+  private string? Unlinked { get; set; }
+
+  [SupplyParameterFromQuery(Name = "q")]
+  private string? Search { get; set; }
+
   [SupplyParameterFromQuery]
   private string? Item { get; set; }
 
-  private Guid? SelectedId => Guid.TryParse(Item, out var id) ? id : null;
-
   protected override void OnParametersSet()
   {
+    if (ProjectAddress.ReadView(View) is null)
+    {
+      Navigation.NotFound();
+    }
+
     if (_nameOf != Key)
     {
       (_nameOf, _name) = (Key, null);
@@ -48,6 +67,4 @@
 
     return result;
   }
-
-  private void Select(Guid item) => Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("item", item));
 }

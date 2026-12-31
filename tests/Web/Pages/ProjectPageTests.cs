@@ -1,6 +1,8 @@
 using AngleSharp.Dom;
 using Bunit;
+using Bunit.TestDoubles;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
 using Wreq.Web.Api;
@@ -115,18 +117,19 @@ public sealed class ProjectPageTests : PageTest
         Assert.Empty(page.FindAll(".details"));
     }
 
-    // AC-21, and the back button (REQ-29)
+    // AC-15, AC-21, and the back button (REQ-29)
     [Fact]
     public void Links_lead_to_the_other_item_in_both_directions()
     {
         var page = Open(item: SmallProject.IdOf("REQ-1").ToString());
         Assert.Equal(["Verifies this", "Derived from this"], Texts(page, ".details h3"));
-        Assert.Equal(["AC-1 Title of AC-1 suspect", "AC-2 Title of AC-2", "REQ-2 Title of REQ-2"], Texts(page, ".details li"));
+        Assert.Equal(["AC-1 Title of AC-1 suspect: reviewed at version 1, now 2", "AC-2 Title of AC-2", "REQ-2 Title of REQ-2"], Texts(page, ".details li"));
 
         Follow(page, "AC-1 Title of AC-1");
         Assert.Equal("Title of AC-1", page.Find(".details h2").TextContent);
         Assert.Equal("Title of AC-1", page.Find("[aria-pressed=true] .title").TextContent);
         Assert.Equal(["Verifies"], Texts(page, ".details h3"));
+        Assert.Equal(["REQ-1 Title of REQ-1 suspect: reviewed at version 1, now 2"], Texts(page, ".details li"));
 
         Follow(page, "REQ-1 Title of REQ-1");
         Assert.Equal("Title of REQ-1", page.Find(".details h2").TextContent);
@@ -135,6 +138,85 @@ public sealed class ProjectPageTests : PageTest
         Click(page, "Close the details");
         Assert.Equal("/projects/SHOP", Address);
         Assert.Empty(page.FindAll(".details, [aria-pressed=true]"));
+    }
+
+    // AC-14
+    [Fact]
+    public void An_item_that_nothing_links_to_says_what_is_missing()
+    {
+        var page = Open(item: SmallProject.IdOf("REQ-2").ToString());
+
+        Assert.Equal(["No acceptance criterion or screen", "No acceptance criterion or screen"], Texts(page, ".box .missing"));
+        Assert.DoesNotContain("No acceptance", Text(Box(page, "REQ-1")));
+        Assert.Equal("No acceptance criterion or screen", page.Find(".details .missing").TextContent);
+    }
+
+    // AC-12, AC-13, AC-74
+    [Fact]
+    public async Task A_search_opens_the_way_to_each_match_and_closes_it_again()
+    {
+        var page = Open();
+        Band(page, "~/b").Click();
+
+        await SearchAsync(page, "TITLE ac-1");
+
+        Assert.Equal($"/projects/SHOP?q=TITLE%20ac-1", Address);
+        Assert.Equal(["REQ-1", "AC-1"], Texts(page, ".box code"));
+        Assert.Equal(["true", "false"], page.FindAll(".box").Select(box => box.ClassList.Contains("on-the-way") ? "true" : "false"));
+        Assert.Equal(["~/a"], page.FindAll(".band .name").Select(name => name.TextContent));
+        Assert.Equal("1 found", page.Find(".search [role=status]").TextContent);
+
+        Box(page, "AC-1").Click();
+        await SearchAsync(page, "nothing like it");
+
+        Assert.Equal("No item has these words.", page.Find(".empty").TextContent);
+        Assert.Equal("0 found", page.Find(".search [role=status]").TextContent);
+        Assert.Equal("Title of AC-1", page.Find(".details h2").TextContent);
+
+        // Then the map is as it was before, and also shows what was selected.
+        await SearchAsync(page, "");
+        Assert.Equal($"/projects/SHOP?item={SmallProject.IdOf("AC-1")}", Address);
+        Assert.Equal(["REQ-1", "AC-1", "AC-2", "REQ-2", "REQ-3", "REQ-4"], Texts(page, ".box code"));
+        Assert.Equal("AC-1", page.Find("[aria-pressed=true] code").TextContent);
+        Assert.Equal("", page.Find(".search [role=status]").TextContent);
+    }
+
+    // The history of the browser has no place for every letter.
+    [Fact]
+    public async Task Nothing_is_searched_while_the_next_letter_is_typed()
+    {
+        var page = Open();
+        var addresses = new List<string>();
+        Services.GetRequiredService<NavigationManager>().LocationChanged += (_, _) => addresses.Add(Address);
+
+        page.Find("[type=search]").Input("a");
+        Time.Advance(TimeSpan.FromMilliseconds(150));
+        page.Find("[type=search]").Input("ac");
+        await WaitAsync(page, 150);
+        Assert.Empty(addresses);
+
+        await WaitAsync(page, 50);
+        Assert.Equal(["/projects/SHOP?q=ac"], addresses);
+        Assert.True(((BunitNavigationManager)Services.GetRequiredService<NavigationManager>()).History.First().Options.ReplaceHistoryEntry);
+
+        // Spaces are no words, so there is nothing to search for any more.
+        page.Find("[type=search]").Input("  ");
+        await WaitAsync(page, 200);
+        Assert.Equal("/projects/SHOP", addresses[^1]);
+    }
+
+    // AC-40, and the back button (REQ-29)
+    [Fact]
+    public void The_words_in_the_address_are_in_the_box()
+    {
+        var page = Open(query: "?q=ac-2");
+        Assert.Equal("ac-2", page.Find("[type=search]").GetAttribute("value"));
+        Assert.Equal(["REQ-1", "AC-2"], Texts(page, ".box code"));
+
+        Go("/projects/SHOP");
+
+        Assert.Equal("", page.Find("[type=search]").GetAttribute("value"));
+        Assert.Empty(page.FindAll(".box"));
     }
 
     // AC-7
@@ -230,25 +312,24 @@ public sealed class ProjectPageTests : PageTest
         Assert.Empty(page.FindAll("button"));
     }
 
-    private IRenderedComponent<ProjectPage> Open(SmallProject? project = null, string? item = null)
+    [Fact]
+    public async Task A_view_that_does_not_exist_is_no_page()
     {
-        Reader.ReadAsync("SHOP", Arg.Any<CancellationToken>()).Returns((project ?? _project).Read());
-        Services.GetRequiredService<NavigationManager>().NavigateTo("/projects/SHOP" + (item is null ? "" : $"?item={item}"));
-        return Render<ProjectPage>(parameters => parameters.Add(p => p.Key, "SHOP"));
+        var isUnknown = false;
+        Services.GetRequiredService<NavigationManager>().OnNotFound += (_, _) => isUnknown = true;
+
+        OpenProject(_project, "/projects/SHOP/nothing");
+
+        Assert.True(isUnknown);
+        await Reader.DidNotReceiveWithAnyArgs().ReadAsync(default!, default);
     }
 
-    private void Follow(IRenderedComponent<ProjectPage> page, string link) => Services.GetRequiredService<NavigationManager>()
-        .NavigateTo(page.FindAll(".details a").Single(a => Text(a) == link).GetAttribute("href")!);
+    private IRenderedComponent<Router> Open(SmallProject? project = null, string? item = null, string? query = null) =>
+        OpenProject(project ?? _project, "/projects/SHOP" + (item is null ? query : $"?item={item}"));
 
-    private static IElement Band(IRenderedComponent<ProjectPage> page, string path) =>
+    private static IElement Band(IRenderedComponent<Router> page, string path) =>
         page.FindAll(".band").Single(band => band.QuerySelector(".name")!.TextContent == path);
 
-    private static IElement Box(IRenderedComponent<ProjectPage> page, string number) =>
+    private static IElement Box(IRenderedComponent<Router> page, string number) =>
         page.FindAll(".box").Single(box => box.QuerySelector("code")!.TextContent == number);
-
-    private static IEnumerable<string> Texts(IRenderedComponent<ProjectPage> page, string selector) => page.FindAll(selector).Select(Text);
-
-    /// <summary>The parts of a box are apart from each other, although there is no space between them in the text.</summary>
-    private static string Text(IElement element) => string.Join(
-        ' ', element.GetDescendants().OfType<IText>().SelectMany(text => text.Data.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)));
 }
