@@ -53,6 +53,9 @@ main { max-width: 64rem; margin: 0 auto; padding: 2rem 1rem 4rem; }
 }
 
 .brand { margin-right: auto; color: var(--text); font-weight: 650; text-decoration: none; }
+.brand:has(+ .place) { margin-right: 0; }
+.place { min-width: 0; margin: 0 auto 0 0; overflow: hidden; font-size: 1rem; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+.place::before { content: "/"; margin-right: .5rem; color: var(--muted); }
 
 button {
   padding: .4rem .9rem;
@@ -171,6 +174,162 @@ dialog::backdrop { background: var(--shade); }
 }
 
 pre { margin-bottom: 1rem; white-space: pre-wrap; }
+
+/* Beside the buttons, there would be no space for the name of a project. */
+@media (max-width: 40rem) {
+  .top:has(.place) { flex-wrap: wrap; gap: 0 .5rem; height: auto; padding-block: .25rem; }
+  .brand:has(+ .place) { margin-right: auto; }
+  .place { order: 1; flex-basis: 100%; }
+  .place::before { display: none; }
+}
+
+/* A project takes the whole window. Its view and the details scroll on their own. */
+body:has(.project) { display: flex; flex-direction: column; height: 100dvh; }
+body:has(.project) > .top { flex: none; }
+main:has(> .project) { flex: 1; width: 100%; max-width: none; min-height: 0; padding: 0; }
+.project { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto; height: 100%; }
+
+.bar {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 .5rem;
+  padding: 0 1rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+
+.tabs { display: flex; margin-right: auto; }
+.tabs a { padding: .6rem .8rem; border-bottom: 2px solid transparent; color: var(--text); text-decoration: none; }
+.tabs a:hover { background: var(--hover); }
+.tabs [aria-current] { border-color: var(--accent); font-weight: 600; }
+.square { width: 2.1rem; padding: .25rem 0; }
+.size { min-width: 3.4rem; text-align: center; font-variant-numeric: tabular-nums; }
+.suspect { color: var(--danger); font-weight: 600; white-space: nowrap; }
+
+.details { width: 25rem; padding: 1.25rem; overflow: auto; background: var(--surface); border-left: 1px solid var(--line); overflow-wrap: anywhere; }
+.details h2 { margin: .15rem 0 .75rem; font-size: 1.25rem; }
+.details h3 { margin: 1.5rem 0 .4rem; font-size: .95rem; }
+.details ul { margin: 0; padding: 0; list-style: none; }
+.details li { padding: .2rem 0; }
+.where { display: flex; align-items: start; gap: .5rem; color: var(--muted); font-size: .9rem; }
+.where button { flex: none; margin-left: auto; }
+
+@media (max-width: 900px) {
+  body:has(.project) { height: auto; }
+  .project { display: block; }
+  .map { height: 70dvh; }
+  .details { width: auto; border-left: 0; border-top: 1px solid var(--line); }
+}
+
+/* The map. MapView sets --item, the width of a box, and --gap, the space between two columns. */
+/* The name of an open path stays on top. What gets the focus must not be behind it. */
+.map { overflow: auto; scroll-padding-top: 3.5rem; }
+.canvas { --step: 20px; --line-at: 20px; --label: 26px; width: max-content; min-width: 100%; padding: 1.25rem 1.25rem 4rem; }
+.canvas ul { margin: 0; padding: 0; list-style: none; }
+
+.types { position: relative; margin: 0 0 .75rem 1.5rem; }
+.types svg { position: absolute; width: 100%; height: 100%; overflow: visible; }
+.types path { fill: none; stroke: var(--control-line); stroke-width: 1.5; }
+.types marker path { fill: var(--control-line); stroke: none; }
+.types text { fill: var(--text); font-size: 13px; stroke: var(--page); stroke-width: 4px; paint-order: stroke; }
+.type { position: absolute; padding: .45rem .6rem; line-height: 1.3; text-align: left; }
+.type span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.type .title { font-weight: 600; }
+.type .facts { color: var(--muted); font-size: .8rem; }
+.type strong { color: var(--text); font-size: .9rem; }
+.apart { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .4rem; max-width: 60rem; margin: 0 0 1.25rem 1.5rem; color: var(--muted); font-size: .9rem; line-height: 22px; }
+.apart button { padding: 2px .6rem; }
+.apart button span { color: var(--muted); }
+
+.path { border-top: 1px solid var(--line); }
+.path:last-child { border-bottom: 1px solid var(--line); }
+.empty { max-width: none; margin: 0; padding: 1.5rem .25rem; }
+
+.band {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: baseline;
+  gap: .6rem;
+  width: 100%;
+  padding: .5rem .25rem;
+  border: 0;
+  border-radius: 0;
+  background: var(--page);
+  text-align: left;
+}
+
+.band .sign { width: .9rem; }
+.band .sign, .band .name span, .count { color: var(--muted); }
+.band .name { min-width: 15rem; }
+.band[aria-expanded="true"] .name { font-weight: 650; }
+.band .suspect, .count { font-size: .9rem; }
+
+.items { display: flow-root; }
+.canvas .items { padding: .25rem 0 1.25rem 1.5rem; }
+.items .node { position: relative; isolation: isolate; margin-left: calc(var(--column) * (var(--item) + var(--gap))); }
+.items > .node + .node { margin-top: 10px; }
+.row { position: relative; display: flex; align-items: flex-start; }
+
+.box { position: relative; flex: none; width: calc(var(--item) - var(--depth) * var(--step)); padding: 9px 12px 10px; border-color: var(--line); line-height: 1.375; text-align: left; }
+.box:hover { border-color: var(--control-line); background: var(--surface); }
+.box[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.box .facts { display: flex; align-items: center; gap: .5rem; min-height: 20px; color: var(--muted); font-size: .8rem; }
+.box .facts code { color: var(--text); font-size: 1em; }
+.box .more { margin-left: auto; text-align: right; }
+.box .title { display: block; overflow-wrap: anywhere; }
+.box .also { display: block; margin-top: .15rem; color: var(--muted); font-size: .8rem; }
+
+.label {
+  display: block;
+  width: calc(var(--item) - var(--depth) * var(--step));
+  height: var(--label);
+  padding: 0 .25rem;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: .82rem;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.label:hover { background: none; text-decoration: underline; }
+.label.suspect { color: var(--danger); }
+
+/*
+  The lines of the links. The first piece, with the tip, starts at the item that the others link to. Each of the others adds
+  a piece that goes down and to the right. It can pass columns that are in between. All of them are the lower edge of
+  something that starts at the top, so the browser rounds them in the same way.
+*/
+.linked { position: relative; display: flex; flex-direction: column; gap: 8px; }
+.linked::before, .linked::after { content: ""; position: absolute; left: calc(-1 * var(--gap)); }
+.linked::before { top: 0; width: calc(var(--gap) / 2 + 1px); height: var(--line-at); border-bottom: 1.5px solid var(--control-line); }
+.linked::after { top: calc(var(--line-at) - 5.75px); border: 5px solid transparent; border-right: 8px solid var(--control-line); border-left: 0; }
+.canvas .linked { margin-left: var(--gap); }
+.arm { --reach: calc(var(--gap) / 2 + var(--passed) * (var(--item) + var(--gap))); position: relative; margin-left: calc(var(--passed) * (var(--item) + var(--gap))); }
+.arm::before, .arm::after { content: ""; position: absolute; left: calc(-1 * var(--reach)); border: 0 solid var(--control-line); }
+.arm::before { top: 0; width: var(--reach); height: calc(var(--labels) * var(--label) + var(--line-at)); border-width: 0 0 1.5px 1.5px; }
+.arm:first-child::before { top: calc(var(--line-at) - 1.5px); height: calc(var(--labels) * var(--label) + 1.5px); }
+.arm:not(:last-child)::after { top: calc(var(--labels) * var(--label) + var(--line-at)); bottom: -8px; border-left-width: 1.5px; }
+.arm.suspect-line::before { border-bottom: 2.5px solid var(--danger); }
+
+/* The dashed lines of a tree. */
+.branch { display: flex; align-items: center; gap: .4rem; height: 28px; padding: 4px .4rem 0 0; border: 0; background: none; font-size: .85rem; }
+.branch:hover { background: none; }
+.branch .sign { display: grid; place-items: center; width: 22px; height: 22px; border: 1px solid var(--control-line); border-radius: .25rem; background: var(--surface); line-height: 1; }
+.branch:hover .sign { background: var(--hover); }
+.canvas .tree { margin-left: var(--step); }
+.tree .node { padding-top: 10px; }
+.tree > .node::before, .tree > .node::after, .node:has(> .tree) > .row::after { content: ""; position: absolute; z-index: -1; border: 0 dashed var(--control-line); }
+.tree > .node::before { top: 0; left: calc(11px - var(--step)); width: calc(var(--step) - 11px); height: calc(10px + var(--labels) * var(--label) + var(--line-at)); border-width: 0 0 1.5px 1.5px; }
+.tree > .node:not(:last-child)::after { top: 0; bottom: 0; left: calc(11px - var(--step)); border-left-width: 1.5px; }
+.tree > .node.suspect-line::before { border-color: var(--danger); }
+.node:has(> .tree) > .row::after { top: 0; bottom: -4px; left: 11px; border-left-width: 1.5px; }
 
 /* Blazor shows this box when something goes wrong that nobody has expected. */
 #blazor-error-ui { display: none; position: fixed; inset: auto 1rem 1rem; margin: 0; }

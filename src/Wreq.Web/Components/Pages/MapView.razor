@@ -1,0 +1,229 @@
+@inject IJSRuntime Js
+
+@* Draws a project as a map. MapLayout and TypeDiagram decide what there is, and the styles give each box its place. *@
+<div class="bar">
+  <nav class="tabs" aria-label="Views">
+    <a href="/projects/@Content.Project.Key" aria-current="page">Map</a>
+  </nav>
+  <button type="button" class="quiet" @onclick="_state.CloseAll">Collapse all</button>
+  <button type="button" class="quiet square" @onclick="_state.MakeSmaller" disabled="@(!_state.CanBeSmaller)" aria-label="Make the map smaller">−</button>
+  <span class="size" role="status">@_state.Zoom %</span>
+  <button type="button" class="quiet square" @onclick="_state.MakeLarger" disabled="@(!_state.CanBeLarger)" aria-label="Make the map larger">+</button>
+</div>
+<div class="map">
+  <div class="canvas" style="zoom: @(_state.Zoom)%; --item: @(TypeDiagram.ItemWidth)px; --gap: @(TypeDiagram.Gap)px">
+    <MapTypes Diagram="_types" OnOpen="type => _state.ShowAll(_map, type)" />
+    @foreach (var path in MapLayout.Of(_map, _state).Paths)
+    {
+      <div class="path" @key="path.Path">
+        <button type="button" class="band" aria-expanded="@Aria(path.IsOpen)" @onclick="() => _state.Toggle(path.Path)">
+          <span class="sign" aria-hidden="true">@(path.IsOpen ? "▾" : "▸")</span>
+          <span class="name"><span>@path.Path[..EndOfParent(path.Path)]</span>@path.Path[EndOfParent(path.Path)..]</span>
+          @if (path.Hidden is { } hidden)
+          {
+            <span class="count">@hidden.Items</span>
+            @if (hidden.Suspect > 0)
+            {
+              <span class="suspect">@hidden.Suspect suspect</span>
+            }
+          }
+        </button>
+        @if (path.IsOpen)
+        {
+          <ul class="items">
+            @foreach (var row in path.Items)
+            {
+              @Tree(row, row.Box.Column)
+            }
+          </ul>
+        }
+      </div>
+    }
+    @if (_map.Paths.Count == 0)
+    {
+      <p class="path empty">This project has no items yet.</p>
+    }
+  </div>
+</div>
+
+@code {
+  private readonly MapState _state = new();
+
+  // Items that were clicked, and that the address does not name yet.
+  private readonly HashSet<Guid> _clicked = [];
+  private ProjectMap _map = null!;
+  private TypeDiagram _types = null!;
+  private Guid? _selected;
+  private Guid? _inAddress;
+  private bool _hasToScroll;
+
+  [Parameter, EditorRequired]
+  public ProjectContent Content { get; set; } = null!;
+
+  /// <summary>The selected item, as the address says.</summary>
+  [Parameter]
+  public Guid? Selected { get; set; }
+
+  [Parameter, EditorRequired]
+  public EventCallback<Guid> OnSelect { get; set; }
+
+  protected override void OnParametersSet()
+  {
+    if (_map?.Content != Content)
+    {
+      _map = new ProjectMap(Content);
+      _types = TypeDiagram.Of(_map);
+    }
+
+    if (Selected == _inAddress)
+    {
+      return;
+    }
+
+    // A click shows its effect at once. What comes from elsewhere, such as the details or the back button, has to be found.
+    _inAddress = Selected;
+    if (Selected is not { } id)
+    {
+      _selected = null;
+    }
+    else if (!_clicked.Remove(id) && Content.Find(id) is { } item)
+    {
+      Show(item);
+    }
+  }
+
+  protected override async Task OnAfterRenderAsync(bool firstRender)
+  {
+    if (_hasToScroll)
+    {
+      _hasToScroll = false;
+      await Js.RunAsync("wreq.showSelected");
+    }
+  }
+
+  // The first click selects and opens. The second one closes, and the item stays selected (REQ-3).
+  private async Task ClickAsync(Item item)
+  {
+    if (_selected == item.Id && _state.IsOpen(item))
+    {
+      _state.Close(item);
+      return;
+    }
+
+    _state.Open(item);
+    await SelectAsync(item);
+  }
+
+  private async Task LeadToAsync(Item item)
+  {
+    Show(item);
+    await SelectAsync(item);
+  }
+
+  private void Show(Item item)
+  {
+    if (!MapLayout.Of(_map, _state).Shows(item))
+    {
+      _state.Show(_map, item);
+    }
+
+    _selected = item.Id;
+    _hasToScroll = true;
+  }
+
+  private async Task SelectAsync(Item item)
+  {
+    _selected = item.Id;
+    if (_inAddress != item.Id)
+    {
+      _clicked.Add(item.Id);
+      await OnSelect.InvokeAsync(item.Id);
+    }
+  }
+
+  /// <summary>An item of a path with everything that is indented under it.</summary>
+  /// <param name="column">Only the first item of a tree has to be moved to its column.</param>
+  private RenderFragment Tree(TreeRow row, int column) =>
+    @<li class="node @(row.Box.IsSuspect ? "suspect-line" : null)" @key="row.Box.Item.Id" style="--depth: @row.Depth; --column: @column; --labels: @row.Box.Labels.Count">
+      @Box(row.Box)
+      @if (row.Branch is { } branch)
+      {
+        <button type="button" class="branch" aria-expanded="@Aria(branch.IsOpen)" @onclick="() => _state.ToggleBranch(row.Box.Item)">
+          <span class="sign" aria-hidden="true">@(branch.IsOpen ? "−" : "+")</span>
+          <span class="@(branch.IsOpen ? "only-read" : null)">@branch.Count derived@(branch.Suspect > 0 ? "," : null)</span>
+          @if (branch.Suspect > 0)
+          {
+            <span class="suspect">@branch.Suspect suspect</span>
+          }
+        </button>
+        @if (branch.IsOpen)
+        {
+          <ul class="tree">
+            @foreach (var derived in branch.Items)
+            {
+              @Tree(derived, 0)
+            }
+          </ul>
+        }
+      }
+    </li>;
+
+  /// <summary>An item with its labels above it, and with the items that link to it on its right.</summary>
+  private RenderFragment Box(MapBox box) =>
+    @<text>
+      @foreach (var label in box.Labels)
+      {
+        <button type="button" class="label @(label.IsSuspect ? "suspect" : null)" @onclick="() => LeadToAsync(label.Target)">
+          @label.Words @label.Target.Number @label.Target.Title@(label.IsSuspect ? ", suspect" : null)
+        </button>
+      }
+      <div class="row">
+        <button type="button" class="box" aria-pressed="@Aria(box.Item.Id == _selected)" aria-expanded="@(box.Hidden is not null || box.IsOpen ? Aria(box.IsOpen) : null)"
+                @onclick="() => ClickAsync(box.Item)">
+          <span class="facts">
+            <code>@box.Item.Number</code> @box.Item.Status
+            @if (box.IsSuspect)
+            {
+              <span class="suspect">suspect</span>
+            }
+            @if (box.Hidden is { } hidden)
+            {
+              <span class="more">
+                @hidden.Items@(hidden.Suspect > 0 ? ", " : null)
+                @if (hidden.Suspect > 0)
+                {
+                  <span class="suspect">suspect</span>
+                }
+                <span aria-hidden="true">@(" ›")</span>
+              </span>
+            }
+            else if (box.IsOpen)
+            {
+              <span class="more" aria-hidden="true">‹</span>
+            }
+          </span>
+          <span class="title">@box.Item.Title</span>
+          @if (box.AlsoLinkedTo.Count > 0)
+          {
+            <span class="also">also linked to @string.Join(", ", box.AlsoLinkedTo)</span>
+          }
+        </button>
+        @if (box.IsOpen)
+        {
+          <ul class="linked">
+            @foreach (var linked in box.Linked)
+            {
+              <li class="arm @(linked.IsSuspect ? "suspect-line" : null)" @key="linked.Item.Id"
+                  style="--depth: 0; --passed: @(linked.Column - box.Column - 1); --labels: @linked.Labels.Count">
+                @Box(linked)
+              </li>
+            }
+          </ul>
+        }
+      </div>
+    </text>;
+
+  private static int EndOfParent(string path) => path.LastIndexOf('/') + 1;
+
+  private static string Aria(bool value) => value ? "true" : "false";
+}

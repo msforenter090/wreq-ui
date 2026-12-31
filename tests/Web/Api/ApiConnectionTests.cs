@@ -105,10 +105,22 @@ public sealed class ApiConnectionTests
         var account = new AccountApi(new ApiConnection(_api.Client(), _session));
         var signIn = new SignInApi(_api.Client());
         var id = Guid.Parse("0199a1b2-0000-7000-8000-000000000001");
+        var other = Guid.Parse("0199a1b2-0000-7000-8000-000000000002");
+        var items = new ItemApi(new ApiConnection(_api.Client(), _session));
+        var links = new LinkApi(new ApiConnection(_api.Client(), _session));
         _api.Answer(HttpStatusCode.OK, """{ "items": [{ "key": "SHOP", "name": "Web shop", "workflow": { "name": "wreq", "version": 2 } }] }""")
             .Answer(HttpStatusCode.OK, Shop)
             .Answer(HttpStatusCode.NoContent)
             .Answer(HttpStatusCode.OK, """{ "items": [{ "name": "wreq", "version": 1, "createdAtUtc": "2027-01-01T00:00:00Z" }] }""")
+            .Answer(HttpStatusCode.OK, """
+                {
+                  "name": "wreq", "version": 1,
+                  "itemTypes": [{ "name": "requirement", "kind": "item", "prefix": "REQ", "fields": [], "statuses": ["draft"], "initialStatus": "draft" }],
+                  "linkTypes": [{ "name": "verifies", "from": "criterion", "to": "requirement", "suspectOnChange": true, "required": true }]
+                }
+                """)
+            .Answer(HttpStatusCode.OK, $$"""{ "items": [{ "id": "{{id}}", "number": "REQ-1", "type": "requirement", "path": "~/a", "version": 1, "status": "draft", "fields": { "title": "Pay", "estimate": 3 } }] }""")
+            .Answer(HttpStatusCode.OK, $$"""{ "items": [{ "id": "{{id}}", "type": "verifies", "from": { "id": "{{other}}", "number": "AC-1" }, "to": { "id": "{{id}}", "number": "REQ-1" }, "suspect": true }] }""")
             .Answer(HttpStatusCode.OK, $$"""{ "id": "{{id}}", "name": "Ana", "email": "ana@example.org" }""")
             .Answer(HttpStatusCode.NoContent)
             .Answer(HttpStatusCode.OK, $$"""{ "items": [{ "id": "{{id}}", "name": "Laptop", "createdAtUtc": "2027-01-01T00:00:00Z", "lastUsedAtUtc": null, "expiresAtUtc": "2027-04-01T00:00:00Z" }] }""")
@@ -121,6 +133,14 @@ public sealed class ApiConnectionTests
         Assert.True((await _projects.GetAsync("a/../b?c", Ct)).IsSuccess);
         Assert.True((await _projects.DeleteAsync("SHOP", Ct)).IsSuccess);
         Assert.Equal([new WorkflowRef("wreq", 1)], (await _projects.ListWorkflowsAsync(Ct)).Value);
+
+        var workflow = (await _projects.GetWorkflowAsync("a b", Ct)).Value;
+        Assert.Equal(new ItemType("requirement", "REQ"), Assert.Single(workflow.ItemTypes));
+        Assert.Equal(new LinkType("verifies", "criterion", "requirement", Required: true), Assert.Single(workflow.LinkTypes));
+        var item = Assert.Single((await items.ListAsync("a b", Ct)).Value);
+        Assert.Equal((id, "REQ-1", "requirement", "~/a", "draft", "Pay"), (item.Id, item.Number, item.Type, item.Path, item.Status, item.Title));
+        Assert.Equal(new Link(id, "verifies", new LinkEnd(other), new LinkEnd(id), Suspect: true), Assert.Single((await links.ListAsync("a b", Ct)).Value));
+
         Assert.Equal(new Account(id, "Ana", "ana@example.org"), (await account.GetAsync(Ct)).Value);
         Assert.True((await account.ChangePasswordAsync("a", "b", Ct)).IsSuccess);
         Assert.Null(Assert.Single((await account.ListTokensAsync(Ct)).Value).LastUsedAtUtc);
@@ -135,6 +155,9 @@ public sealed class ApiConnectionTests
                 "GET v1/projects/a%2F..%2Fb%3Fc Bearer old-token",
                 "DELETE v1/projects/SHOP Bearer old-token",
                 "GET v1/workflows Bearer old-token",
+                "GET v1/projects/a%20b/workflow Bearer old-token",
+                "GET v1/projects/a%20b/items Bearer old-token",
+                "GET v1/projects/a%20b/links Bearer old-token",
                 "GET v1/account Bearer old-token",
                 """PUT v1/account/password Bearer old-token {"currentPassword":"a","newPassword":"b"}""",
                 "GET v1/account/tokens Bearer old-token",

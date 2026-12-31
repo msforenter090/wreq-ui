@@ -18,7 +18,16 @@ public sealed partial class ColorTests
 
         Assert.True(_colors.Count >= 10);
         Assert.DoesNotMatch(@"#[0-9a-fA-F]{3,8}\b|\b(rgb|hsl|oklch|color-mix)a?\(|:\s*(white|black|red|gray|grey)\b", rest);
-        Assert.All(UsedName().Matches(_css), use => Assert.Contains(use.Groups[1].Value, _colors.Keys));
+    }
+
+    // The browser says nothing about a name that does not exist. Lengths have names too, and pages can set them.
+    [Fact]
+    public void Every_name_that_is_used_exists()
+    {
+        var pages = Directory.EnumerateFiles(PathOf("../../src/Wreq.Web/Components"), "*.razor", SearchOption.AllDirectories);
+        var names = pages.Select(File.ReadAllText).Append(_css).SelectMany(text => Name().Matches(text)).Select(name => name.Groups[1].Value).ToHashSet();
+
+        Assert.All(UsedName().Matches(_css), use => Assert.Contains(use.Groups[1].Value, names));
     }
 
     // 4.5 is what WCAG 2.2 asks for text, and 3 for the frame of a field.
@@ -68,6 +77,9 @@ public sealed partial class ColorTests
 
     [GeneratedRegex(@"/\*.*?\*/", RegexOptions.Singleline)]
     private static partial Regex Comment();
+
+    [GeneratedRegex(@"--([\w-]+): ")]
+    private static partial Regex Name();
 
     [GeneratedRegex(@"var\(--([\w-]+)\)")]
     private static partial Regex UsedName();

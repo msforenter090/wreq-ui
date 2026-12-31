@@ -1,0 +1,59 @@
+@inject NavigationManager Navigation
+
+@* The selected item, beside every view. *@
+<aside class="details" aria-label="Details">
+  <div class="where">
+    @if (Item is not null)
+    {
+      <span>@Words.Of(Item.Type) <code>@Item.Number</code> in @Item.Path</span>
+    }
+    <button type="button" class="quiet square" aria-label="Close the details" @onclick="() => Navigation.NavigateTo(AddressOf(null))">✕</button>
+  </div>
+  @if (Item is null)
+  {
+    <p>This project has no item with the id in the address.</p>
+  }
+  else
+  {
+    <h2>@Item.Title</h2>
+    <p>Status: @Item.Status</p>
+    @foreach (var (words, links) in Links(Item))
+    {
+      <h3>@words</h3>
+      <ul>
+        @foreach (var (other, link) in links)
+        {
+          <li @key="link.Id">
+            <a href="@AddressOf(other.Id)"><code>@other.Number</code> @other.Title</a>
+            @if (link.Suspect)
+            {
+              @(" ")<span class="suspect">suspect</span>
+            }
+          </li>
+        }
+      </ul>
+    }
+  }
+</aside>
+
+@code {
+  [Parameter, EditorRequired]
+  public ProjectContent Content { get; set; } = null!;
+
+  /// <summary>Null when the address names an item that is not in this project.</summary>
+  [Parameter, EditorRequired]
+  public Item? Item { get; set; }
+
+  // The rest of the address stays, so the view beside does not change.
+  private string AddressOf(Guid? item) => Navigation.GetUriWithQueryParameter("item", item);
+
+  // First the items that this one depends on, and then those that depend on it.
+  private IEnumerable<(string Words, IEnumerable<(Item Other, Link Link)> Links)> Links(Item item) =>
+    from isFrom in new[] { true, false }
+    from type in Content.Workflow.LinkTypes
+    let links = (isFrom ? Content.LinksFrom(item) : Content.LinksTo(item)).Where(link => link.Type == type.Name).ToList()
+    where links.Count > 0
+    select (
+      isFrom ? Words.OfLink(type.Name) : $"{Words.OfLink(type.Name)} this",
+      links.Select(link => (Content[isFrom ? link.To.Id : link.From.Id], link)));
+}

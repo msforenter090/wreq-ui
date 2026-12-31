@@ -5,6 +5,7 @@ using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
 using Wreq.Web.Api;
 using Wreq.Web.Auth;
+using Wreq.Web.Projects;
 
 namespace Wreq.Web.Tests.Pages;
 
@@ -14,6 +15,8 @@ public abstract class PageTest : BunitContext
     protected static ApiError NoAnswer { get; } = new(ApiErrorKind.NoAnswer, "wreq cannot be reached.");
 
     protected IProjectApi Projects { get; } = Substitute.For<IProjectApi>();
+
+    protected IProjectReader Reader { get; } = Substitute.For<IProjectReader>();
 
     protected IAccountApi Account { get; } = Substitute.For<IAccountApi>();
 
@@ -31,6 +34,7 @@ public abstract class PageTest : BunitContext
         JSInterop.Mode = JSRuntimeMode.Loose;
         Time.SetLocalTimeZone(TimeZoneInfo.CreateCustomTimeZone("test", TimeSpan.FromHours(1), "test", "test"));
         Services.AddSingleton(Projects);
+        Services.AddSingleton(Reader);
         Services.AddSingleton(Account);
         Services.AddSingleton(SignIns);
         Services.AddSingleton(Session);

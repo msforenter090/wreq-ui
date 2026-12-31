@@ -1,15 +1,53 @@
 @page "/projects/{Key}"
-@inject IProjectApi Api
+@inject IProjectReader Reader
+@inject NavigationManager Navigation
 
 <PageTitle>@Key – wreq</PageTitle>
-<Loaded T="Project" @key="Key" Source="ct => Api.GetAsync(Key, ct)">
-  <h1>@context.Name</h1>
-  <p>@context.Key, @context.Workflow.Name version @context.Workflow.Version</p>
-  <p class="hint">The map of the project will be here. It is not built yet.</p>
+<SectionContent SectionName="place">
+  <h1 class="place">@(_name ?? Key)</h1>
+</SectionContent>
+<Loaded T="ProjectContent" @key="Key" Source="ReadAsync">
+  <div class="project">
+    <MapView Content="context" Selected="SelectedId" OnSelect="Select" />
+    @if (Item is not null)
+    {
+      <ItemDetails Content="context" Item="@(SelectedId is { } id ? context.Find(id) : null)" />
+    }
+  </div>
 </Loaded>
-<p><a href="/">All projects</a></p>
 
 @code {
+  private string? _name;
+  private string? _nameOf;
+
   [Parameter]
   public string Key { get; set; } = "";
+
+  /// <summary>The id of the selected item. It is in the address, so it can be anything (REQ-29).</summary>
+  [SupplyParameterFromQuery]
+  private string? Item { get; set; }
+
+  private Guid? SelectedId => Guid.TryParse(Item, out var id) ? id : null;
+
+  protected override void OnParametersSet()
+  {
+    if (_nameOf != Key)
+    {
+      (_nameOf, _name) = (Key, null);
+    }
+  }
+
+  private async Task<ApiResult<ProjectContent>> ReadAsync(CancellationToken ct)
+  {
+    var result = await Reader.ReadAsync(Key, ct);
+    if (result.IsSuccess)
+    {
+      _name = result.Value.Project.Name;
+      StateHasChanged();
+    }
+
+    return result;
+  }
+
+  private void Select(Guid item) => Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("item", item));
 }

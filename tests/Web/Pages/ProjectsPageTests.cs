@@ -168,17 +168,6 @@ public sealed class ProjectsPageTests : PageTest
         Assert.Single(page.FindAll("tbody tr"));
     }
 
-    [Fact]
-    public void A_project_that_does_not_exist_is_not_tried_again()
-    {
-        Projects.GetAsync("NONE", Arg.Any<CancellationToken>()).Returns(new ApiError(ApiErrorKind.NotFound, "Project 'NONE' does not exist."));
-
-        var page = Render<ProjectPage>(parameters => parameters.Add(p => p.Key, "NONE"));
-
-        Assert.Contains("Project 'NONE' does not exist.", page.Find("[role=alert]").TextContent);
-        Assert.Empty(page.FindAll("button"));
-    }
-
     private void Listed(params Project[] projects) =>
         Projects.ListAsync(Arg.Any<CancellationToken>()).Returns(ApiResult.Of<IReadOnlyList<Project>>(projects));
 

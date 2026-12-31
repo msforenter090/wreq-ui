@@ -1,0 +1,254 @@
+using AngleSharp.Dom;
+using Bunit;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
+using NSubstitute;
+using Wreq.Web.Api;
+using Wreq.Web.Components.Pages;
+
+namespace Wreq.Web.Tests.Pages;
+
+public sealed class ProjectPageTests : PageTest
+{
+    private readonly SmallProject _project = new SmallProject()
+        .With("~/a", "REQ-1", "REQ-2", "REQ-3", "AC-1", "AC-2").With("~/b", "REQ-4")
+        .Link("verifies", "AC-1", "REQ-1", suspect: true).Link("verifies", "AC-2", "REQ-1")
+        .Link("derivesFrom", "REQ-2", "REQ-1").Link("derivesFrom", "REQ-3", "REQ-4", suspect: true);
+
+    // AC-1, AC-3
+    [Fact]
+    public void A_project_opens_on_its_map_with_everything_closed()
+    {
+        var page = Open();
+
+        Assert.Equal(["Requirement", "Acceptance criterion", "Screen", "Behavioral test"], Texts(page, ".type .title"));
+        Assert.Equal(["4 REQ, derived from each other", "2 AC", "0 SCR", "0 BT"], Texts(page, ".type .facts"));
+        Assert.Equal(["Implements", "Tests ★", "Verifies ★"], Texts(page, "svg text").Order());
+        Assert.Equal(
+            "Acceptance criterion verifies requirement, Behavioral test tests acceptance criterion, Screen implements requirement",
+            page.Find("svg").GetAttribute("aria-label"));
+        Assert.Equal(["Decision 0"], Texts(page, ".apart button"));
+        Assert.Equal(["~/a", "~/b"], page.FindAll(".band .name").Select(name => name.TextContent));
+        Assert.Equal(["3 REQ, 2 AC", "1 REQ"], Texts(page, ".band .count"));
+        Assert.Equal("2 suspect", Text(Assert.Single(page.FindAll(".band .suspect"))));
+        Assert.Empty(page.FindAll(".box, .details"));
+        Assert.Equal("Map", page.Find("[aria-current=page]").TextContent);
+    }
+
+    // AC-58
+    [Fact]
+    public void A_new_project_has_an_empty_map()
+    {
+        var page = Open(new SmallProject());
+
+        Assert.Equal(4, page.FindAll(".type").Count);
+        Assert.Equal("This project has no items yet.", page.Find(".empty").TextContent);
+    }
+
+    // AC-4
+    [Fact]
+    public void The_first_click_selects_and_opens_and_the_second_one_closes()
+    {
+        var page = Open();
+        Band(page, "~/a").Click();
+        Assert.Equal("REQ-1 draft 2 AC, suspect › Title of REQ-1", Text(Box(page, "REQ-1")));
+        Assert.Equal(("false", "false"), (Box(page, "REQ-1").GetAttribute("aria-expanded"), Box(page, "REQ-1").GetAttribute("aria-pressed")));
+
+        Box(page, "REQ-1").Click();
+
+        Assert.Equal($"/projects/SHOP?item={SmallProject.IdOf("REQ-1")}", Address);
+        Assert.Equal(["AC-1 draft suspect Title of AC-1", "AC-2 draft Title of AC-2"], Texts(page, ".arm .box"));
+        Assert.Single(page.FindAll(".arm.suspect-line"));
+        Assert.Equal("Title of REQ-1", page.Find(".details h2").TextContent);
+        Assert.Equal(("true", "true"), (Box(page, "REQ-1").GetAttribute("aria-expanded"), Box(page, "REQ-1").GetAttribute("aria-pressed")));
+
+        Box(page, "REQ-1").Click();
+
+        Assert.Empty(page.FindAll(".arm"));
+        Assert.Equal(("false", "true"), (Box(page, "REQ-1").GetAttribute("aria-expanded"), Box(page, "REQ-1").GetAttribute("aria-pressed")));
+        Assert.Equal("Title of REQ-1", page.Find(".details h2").TextContent);
+
+        // The user knows where the item is, and the map must not move under the pointer.
+        Assert.Empty(JSInterop.Invocations["wreq.showSelected"]);
+    }
+
+    [Fact]
+    public void An_open_item_that_is_not_selected_stays_open_when_it_is_clicked()
+    {
+        var page = Open();
+        Band(page, "~/a").Click();
+        Box(page, "REQ-1").Click();
+        Box(page, "AC-2").Click();
+        Assert.Null(Box(page, "AC-2").GetAttribute("aria-expanded"));
+
+        Box(page, "REQ-1").Click();
+
+        Assert.Equal(2, page.FindAll(".arm").Count);
+        Assert.Equal("Title of REQ-1", page.Find("[aria-pressed=true] .title").TextContent);
+    }
+
+    // AC-5
+    [Fact]
+    public void An_item_in_the_address_can_be_seen_and_is_marked()
+    {
+        var page = Open(item: SmallProject.IdOf("AC-1").ToString());
+
+        Assert.Equal("AC-1 draft suspect Title of AC-1", Text(page.Find("[aria-pressed=true]")));
+        Assert.Equal(["true", "false"], page.FindAll(".band").Select(band => band.GetAttribute("aria-expanded")));
+        Assert.Equal("Title of AC-1", page.Find(".details h2").TextContent);
+        Assert.Single(JSInterop.Invocations["wreq.showSelected"]);
+    }
+
+    [Theory]
+    [InlineData("nothing")]
+    [InlineData("00000000-0000-0000-0000-000000000001")]
+    public void An_unknown_item_in_the_address_is_explained(string item)
+    {
+        var page = Open(item: item);
+
+        Assert.Equal("This project has no item with the id in the address.", page.Find(".details p").TextContent);
+        Assert.Equal(2, page.FindAll(".band").Count);
+
+        Click(page, "Close the details");
+
+        Assert.Equal("/projects/SHOP", Address);
+        Assert.Empty(page.FindAll(".details"));
+    }
+
+    // AC-21, and the back button (REQ-29)
+    [Fact]
+    public void Links_lead_to_the_other_item_in_both_directions()
+    {
+        var page = Open(item: SmallProject.IdOf("REQ-1").ToString());
+        Assert.Equal(["Verifies this", "Derived from this"], Texts(page, ".details h3"));
+        Assert.Equal(["AC-1 Title of AC-1 suspect", "AC-2 Title of AC-2", "REQ-2 Title of REQ-2"], Texts(page, ".details li"));
+
+        Follow(page, "AC-1 Title of AC-1");
+        Assert.Equal("Title of AC-1", page.Find(".details h2").TextContent);
+        Assert.Equal("Title of AC-1", page.Find("[aria-pressed=true] .title").TextContent);
+        Assert.Equal(["Verifies"], Texts(page, ".details h3"));
+
+        Follow(page, "REQ-1 Title of REQ-1");
+        Assert.Equal("Title of REQ-1", page.Find(".details h2").TextContent);
+        Assert.Equal(3, JSInterop.Invocations["wreq.showSelected"].Count);
+
+        Click(page, "Close the details");
+        Assert.Equal("/projects/SHOP", Address);
+        Assert.Empty(page.FindAll(".details, [aria-pressed=true]"));
+    }
+
+    // AC-7
+    [Fact]
+    public void A_branch_is_closed_without_selecting_anything()
+    {
+        var page = Open(item: SmallProject.IdOf("REQ-2").ToString());
+        Assert.Equal("− 1 derived", Text(page.Find(".branch")));
+        Assert.Equal("true", page.Find(".branch").GetAttribute("aria-expanded"));
+
+        page.Find(".branch").Click();
+
+        Assert.Equal("+ 1 derived", Text(page.Find(".branch")));
+        Assert.Empty(page.FindAll(".tree, [aria-pressed=true]"));
+        Assert.Equal("Title of REQ-2", page.Find(".details h2").TextContent);
+        Assert.EndsWith(SmallProject.IdOf("REQ-2").ToString(), Address);
+    }
+
+    // AC-8
+    [Fact]
+    public void A_label_leads_to_the_source_in_another_path()
+    {
+        var page = Open();
+        Band(page, "~/a").Click();
+        var label = page.Find(".label");
+        Assert.Equal("Derived from REQ-4 Title of REQ-4, suspect", Text(label));
+        Assert.Contains("suspect", label.ClassList);
+
+        label.Click();
+        Assert.Equal("Title of REQ-4", page.Find("[aria-pressed=true] .title").TextContent);
+        Assert.Equal("Title of REQ-4", page.Find(".details h2").TextContent);
+
+        // Also when it is selected already, but its path was closed.
+        Band(page, "~/b").Click();
+        Assert.Empty(page.FindAll("[aria-pressed=true]"));
+        page.Find(".label").Click();
+        Assert.Equal("Title of REQ-4", page.Find("[aria-pressed=true] .title").TextContent);
+        Assert.Equal(2, JSInterop.Invocations["wreq.showSelected"].Count);
+    }
+
+    [Fact]
+    public void An_item_type_opens_its_items_and_everything_can_be_closed()
+    {
+        var page = Open();
+
+        page.FindAll(".type")[1].Click();
+        Assert.Equal(["AC-1", "AC-2"], Texts(page, ".arm code"));
+
+        Click(page, "Collapse all");
+        Assert.Empty(page.FindAll(".box"));
+    }
+
+    // AC-10
+    [Fact]
+    public void The_map_can_be_made_smaller_until_40_percent()
+    {
+        var page = Open();
+        Assert.Equal("100 %", page.Find(".size").TextContent);
+
+        Click(page, "Make the map smaller");
+        Click(page, "Make the map smaller");
+        Click(page, "Make the map smaller");
+
+        Assert.Equal("40 %", page.Find(".size").TextContent);
+        Assert.Contains("zoom: 40%", page.Find(".canvas").GetAttribute("style"));
+        Assert.True(page.Find("[aria-label='Make the map smaller']").HasAttribute("disabled"));
+        Assert.False(page.Find("[aria-label='Make the map larger']").HasAttribute("disabled"));
+    }
+
+    // AC-42
+    [Fact]
+    public async Task When_the_API_does_not_answer_it_can_be_tried_again()
+    {
+        Reader.ReadAsync("SHOP", Arg.Any<CancellationToken>()).Returns(NoAnswer);
+        var page = Render<ProjectPage>(parameters => parameters.Add(p => p.Key, "SHOP"));
+        Assert.Contains(NoAnswer.Message, page.Find("[role=alert]").TextContent);
+
+        Reader.ReadAsync("SHOP", Arg.Any<CancellationToken>()).Returns(_project.Read());
+        await page.Find("[role=alert] button").ClickAsync();
+
+        Assert.Equal(2, page.FindAll(".band").Count);
+        await Reader.Received(2).ReadAsync("SHOP", Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public void A_project_that_does_not_exist_is_not_tried_again()
+    {
+        Reader.ReadAsync("NONE", Arg.Any<CancellationToken>()).Returns(new ApiError(ApiErrorKind.NotFound, "Project 'NONE' does not exist."));
+
+        var page = Render<ProjectPage>(parameters => parameters.Add(p => p.Key, "NONE"));
+
+        Assert.Contains("Project 'NONE' does not exist.", page.Find("[role=alert]").TextContent);
+        Assert.Empty(page.FindAll("button"));
+    }
+
+    private IRenderedComponent<ProjectPage> Open(SmallProject? project = null, string? item = null)
+    {
+        Reader.ReadAsync("SHOP", Arg.Any<CancellationToken>()).Returns((project ?? _project).Read());
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/projects/SHOP" + (item is null ? "" : $"?item={item}"));
+        return Render<ProjectPage>(parameters => parameters.Add(p => p.Key, "SHOP"));
+    }
+
+    private void Follow(IRenderedComponent<ProjectPage> page, string link) => Services.GetRequiredService<NavigationManager>()
+        .NavigateTo(page.FindAll(".details a").Single(a => Text(a) == link).GetAttribute("href")!);
+
+    private static IElement Band(IRenderedComponent<ProjectPage> page, string path) =>
+        page.FindAll(".band").Single(band => band.QuerySelector(".name")!.TextContent == path);
+
+    private static IElement Box(IRenderedComponent<ProjectPage> page, string number) =>
+        page.FindAll(".box").Single(box => box.QuerySelector("code")!.TextContent == number);
+
+    private static IEnumerable<string> Texts(IRenderedComponent<ProjectPage> page, string selector) => page.FindAll(selector).Select(Text);
+
+    /// <summary>The parts of a box are apart from each other, although there is no space between them in the text.</summary>
+    private static string Text(IElement element) => string.Join(
+        ' ', element.GetDescendants().OfType<IText>().SelectMany(text => text.Data.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)));
+}

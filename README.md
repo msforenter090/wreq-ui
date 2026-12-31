@@ -2,7 +2,7 @@
 
 The web UI of [wreq](https://github.com/msforenter090/wreq), which keeps the requirements of software projects under control. It is a program of its own and uses only the API of wreq.
 
-**State:** being built. Signing in, the account with the tokens for AI agents, and the list of projects work. The map, the lists and the forms for items follow. What the UI has to do is in the repository of wreq, in [`examples/wreq-ui`](https://github.com/msforenter090/wreq/tree/master/examples/wreq-ui).
+**State:** being built. Signing in, the account with the tokens for AI agents, and the list of projects work, and a project can be seen as a map. The list of items, their details in full and the forms follow. What the UI has to do is in the repository of wreq, in [`examples/wreq-ui`](https://github.com/msforenter090/wreq/tree/master/examples/wreq-ui).
 
 ## What has to be installed
 
@@ -23,9 +23,10 @@ The UI is then at http://localhost:5090. Sign in with the email address and the 
 | Page | For |
 |---|---|
 | `/` | All projects: open, create or delete one |
+| `/projects/{key}` | The map of a project: the types of its workflow, and below them the items of each path with what links to them |
 | `/account` | Your account: tokens for AI agents, and the password. The menu at your name leads there |
 
-A new project needs a workflow. Load one with the command `seed-workflow` of wreq.
+A new project needs a workflow. Load one with the command `seed-workflow` of wreq. To have a map to look at, load the requirements of wreq itself too: its README says how.
 
 ## Settings
 

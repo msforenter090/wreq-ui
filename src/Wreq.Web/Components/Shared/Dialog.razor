@@ -25,21 +25,9 @@
   {
     if (firstRender)
     {
-      await RunAsync("wreq.showDialog", _dialog);
+      await Js.RunAsync("wreq.showDialog", _dialog);
     }
   }
 
-  public async ValueTask DisposeAsync() => await RunAsync("wreq.dialogIsGone");
-
-  private async Task RunAsync(string function, params object?[] arguments)
-  {
-    try
-    {
-      await Js.InvokeVoidAsync(function, arguments);
-    }
-    catch (JSDisconnectedException)
-    {
-      // The page was closed, so there is nothing left to do.
-    }
-  }
+  public async ValueTask DisposeAsync() => await Js.RunAsync("wreq.dialogIsGone");
 }

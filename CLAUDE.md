@@ -19,6 +19,8 @@ What the UI must do is in the repository of wreq, in `examples/wreq-ui/seed.yaml
 |---|---|
 | `Api` | The requests to the API, and the UI's own models of the answers |
 | `Auth` | The sign-in: cookie, session of an open page, signing out |
+| `Projects` | A project as it was read: all items and links, and the words for the names in its workflow |
+| `Map` | What there is to draw on the map, without drawing it |
 | `Components/Pages` | The pages, and the boxes that belong to one page |
 | `Components/Shared` | What several pages use |
 | `Components/Layout` | What is around each page |
@@ -35,6 +37,9 @@ What the UI must do is in the repository of wreq, in `examples/wreq-ui/seed.yaml
 - A page is closed until it says otherwise (`Components/Pages/_Imports.razor`). `SiteTests` has the list of the open ones.
 - Pages are not drawn on the server first (`prerender: false`), because then everything would be read twice. Pages that change the cookie are answers to plain requests: `[ExcludeFromInteractiveRouting]`.
 - What a component calls after an event must be an `EventCallback`, not a `Func`. Only then does Blazor draw the parent again.
+- A page about a project reads all of it with `IProjectReader`, and gets a `ProjectContent`. That is never corrected, but read again (ADR-6).
+- The selected item is in the address (REQ-29), so a link selects it. A click on the map shows its effect at once and changes the address afterwards; `MapView` tells the two ways apart.
+- How the map is made is in `examples/wreq-ui/docs/drawing-a-project.md`. `ProjectMap` knows where an item belongs, `MapState` what is open, and `MapLayout` what there is to draw. Rules belong there and not into `MapView.razor`. The lines are borders in `app.css`, because only the browser knows how high a box is.
 - A color has one name in `app.css`, with a light and a dark value. `ColorTests` checks that, and that it can be read.
 - The browser refuses everything from other servers, and scripts that are not files of the UI (`AddSafetyHeaders`). So no `<script>` with code and no `onclick="..."` in a page.
 - Names of item types, fields, statuses and links are never in the code, except for the words of `derivesFrom` (REQ-28).

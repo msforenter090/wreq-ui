@@ -12,6 +12,11 @@ window.wreq = {
     this.before.pop()?.focus();
   },
 
+  // An item that was selected in another way than by a click on it can be anywhere on the map.
+  showSelected() {
+    document.querySelector(".map [aria-pressed=true]")?.scrollIntoView({ block: "center", inline: "nearest" });
+  },
+
   // The answer changes the cookie. The ticket works only once, and the token is never here.
   async renewSignIn(path, header, ticket) {
     await fetch(path, { method: "POST", headers: { [header]: ticket } });

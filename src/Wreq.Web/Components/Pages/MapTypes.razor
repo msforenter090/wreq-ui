@@ -1,0 +1,56 @@
+@* The upper part of the map: the item types of the workflow and the links between them. *@
+@if (Diagram.Boxes.Count > 0)
+{
+  <div class="types" style="width: @(Diagram.Boxes.Max(box => box.X) + TypeDiagram.BoxWidth)px; height: @(Diagram.Height)px">
+    <svg role="img" aria-label="@Description">
+      <defs>
+        <marker id="tip" viewBox="0 0 8 10" refX="7" refY="5" markerWidth="8" markerHeight="10" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+          <path d="M0 0 L8 5 L0 10Z" />
+        </marker>
+      </defs>
+      @foreach (var arrow in Diagram.Arrows)
+      {
+        <g @key="arrow.Type.Name">
+          <path d="@arrow.Line" marker-start="@(arrow.PointsRight ? "url(#tip)" : null)" marker-end="@(arrow.PointsRight ? null : "url(#tip)")" />
+          <text x="@arrow.LabelX" y="@arrow.LabelY" text-anchor="end">@Words.OfLink(arrow.Type.Name)@(arrow.Type.Required ? " ★" : null)</text>
+        </g>
+      }
+    </svg>
+    @foreach (var box in Diagram.Boxes)
+    {
+      <button type="button" class="type" @key="box.Type.Name" title="Open everything that is needed to see all of them"
+              style="left: @(box.X)px; top: @(box.Y)px; width: @(TypeDiagram.BoxWidth)px; height: @(Diagram.BoxHeight)px"
+              @onclick="() => OnOpen.InvokeAsync(box.Type.Name)">
+        <span class="title">@Words.Of(box.Type.Name)</span>
+        <span class="facts"><strong>@box.Count</strong> @box.Type.Prefix@(box.Within == "" ? null : $", {box.Within}")</span>
+      </button>
+    }
+  </div>
+}
+<p class="apart">
+  @if (Diagram.Arrows.Any(arrow => arrow.Type.Required))
+  {
+    <span>★ every item needs this link.</span>
+  }
+  @if (Diagram.Apart.Count > 0)
+  {
+    <span>Without links:</span>
+    @foreach (var (type, count) in Diagram.Apart)
+    {
+      <button type="button" @key="type.Name" @onclick="() => OnOpen.InvokeAsync(type.Name)">@Words.Of(type.Name) <span>@count</span></button>
+    }
+  }
+</p>
+
+@code {
+  [Parameter, EditorRequired]
+  public TypeDiagram Diagram { get; set; } = null!;
+
+  /// <summary>The user wants to see all items of a type.</summary>
+  [Parameter, EditorRequired]
+  public EventCallback<string> OnOpen { get; set; }
+
+  private string Description => string.Join(
+    ", ",
+    Diagram.Arrows.Select(arrow => $"{Words.Of(arrow.Type.From)} {Words.OfLink(arrow.Type.Name).ToLowerInvariant()} {Words.Of(arrow.Type.To).ToLowerInvariant()}"));
+}

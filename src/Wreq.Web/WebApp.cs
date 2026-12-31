@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Diagnostics;
 using Wreq.Web.Api;
 using Wreq.Web.Auth;
 using Wreq.Web.Components;
+using Wreq.Web.Projects;
 
 namespace Wreq.Web;
 
@@ -50,6 +51,9 @@ public static class WebApp
         services.AddScoped<ISignInApi, SignInApi>();
         services.AddScoped<IAccountApi, AccountApi>();
         services.AddScoped<IProjectApi, ProjectApi>();
+        services.AddScoped<IItemApi, ItemApi>();
+        services.AddScoped<ILinkApi, LinkApi>();
+        services.AddScoped<IProjectReader, ProjectReader>();
 
         services.AddRazorComponents().AddInteractiveServerComponents();
     }
