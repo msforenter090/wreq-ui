@@ -1,0 +1,177 @@
+@implements IAsyncDisposable
+@inject IJSRuntime Js
+@inject ILogger<GraphView> Logger
+
+@* A project as a tree in space (REQ-12). GraphData decides what there is, and GraphView.razor.js draws it. *@
+<SectionContent SectionName="tools">
+  @if (_turns is { } turns)
+  {
+    <button type="button" class="quiet" @onclick="TurnAsync">@(turns ? "Stop turning" : "Turn")</button>
+  }
+</SectionContent>
+@if (_failed)
+{
+  <div class="graph-failed">
+    <p role="alert">
+      The 3D view could not start. It needs a browser with WebGL.
+      The <a href="@(Address with { View = ProjectView.Map })">Map</a> and <a href="@(Address with { View = ProjectView.Items })">Items</a> views show the same items.
+    </p>
+  </div>
+}
+else
+{
+  <div class="graph">
+    <div class="space" role="img" aria-label="The project as a tree in space. The Map and Items views show the same items as text." @ref="_space"></div>
+    @foreach (var dot in _graph.Dots.Where(dot => dot.Kind != DotKind.Item))
+    {
+      @if (dot.Kind == DotKind.Project)
+      {
+        <strong class="dot-label" data-dot="@dot.Id" @key="dot.Id" hidden>@dot.Name</strong>
+      }
+      else
+      {
+        <button type="button" class="dot-label" data-dot="@dot.Id" @key="dot.Id" hidden @onclick="() => MoveToAsync(dot.Id)">@dot.Name</button>
+      }
+    }
+    @if (Selected is not null)
+    {
+      <span class="dot-label selected" data-dot="@Selected.Id" @key="Selected.Id" hidden>@Selected.Number @Selected.Title</span>
+    }
+  </div>
+}
+
+@code {
+  private DotNetObjectReference<GraphView>? _page;
+  private IJSObjectReference? _script;
+  private ElementReference _space;
+  private GraphData _graph = null!;
+  private GraphData? _drawn;
+  private (Guid? Selected, IReadOnlyList<Item>? Found, GraphData Graph)? _shown;
+  private ProjectContent? _content;
+  private bool _failed;
+  private bool _isGone;
+
+  // Null until the tree is there.
+  private bool? _turns;
+
+  [Parameter, EditorRequired]
+  public ProjectContent Content { get; set; } = null!;
+
+  [Parameter, EditorRequired]
+  public ProjectAddress Address { get; set; } = null!;
+
+  /// <summary>Everything else is dimmed (REQ-9). Null when nothing is searched for.</summary>
+  [Parameter, EditorRequired]
+  public IReadOnlyList<Item>? Found { get; set; }
+
+  [Parameter, EditorRequired]
+  public Item? Selected { get; set; }
+
+  /// <summary>It is not kept here, because the tree is gone while another view is shown.</summary>
+  [Parameter, EditorRequired]
+  public GraphTurning Turning { get; set; } = null!;
+
+  [Parameter, EditorRequired]
+  public EventCallback<Guid> OnSelect { get; set; }
+
+  /// <summary>Called by the script, when the user has clicked the dot of an item.</summary>
+  [JSInvokable]
+  public Task SelectAsync(Guid item) => item == Selected?.Id ? Task.CompletedTask : OnSelect.InvokeAsync(item);
+
+  public async ValueTask DisposeAsync()
+  {
+    _isGone = true;
+    _page?.Dispose();
+    if (_script is not null)
+    {
+      await _script.RunAsync("stop");
+      try
+      {
+        await _script.DisposeAsync();
+      }
+      catch (JSDisconnectedException)
+      {
+        // The page was closed, and the script with it.
+      }
+    }
+  }
+
+  protected override void OnParametersSet()
+  {
+    if (_content != Content)
+    {
+      _content = Content;
+      _graph = new GraphData(Content);
+    }
+  }
+
+  protected override async Task OnAfterRenderAsync(bool firstRender)
+  {
+    try
+    {
+      if (firstRender)
+      {
+        await StartAsync();
+      }
+      else if (_turns is not null && !_failed)
+      {
+        await DrawAsync();
+      }
+    }
+    catch (JSException exception)
+    {
+      // Without this, the whole page would end.
+      Logger.LogWarning(exception, "The 3D view could not start.");
+      (_failed, _turns) = (true, null);
+      StateHasChanged();
+    }
+  }
+
+  // The library is only loaded by those who open this view.
+  private async Task StartAsync()
+  {
+    try
+    {
+      await Js.InvokeVoidAsync("import", "./" + Assets["lib/3d-force-graph/3d-force-graph.min.js"]);
+      var script = await Js.InvokeAsync<IJSObjectReference>("import", "./" + Assets["Components/Pages/GraphView.razor.js"]);
+      if (_isGone)
+      {
+        await script.DisposeAsync();
+        return;
+      }
+
+      _script = script;
+      _page = DotNetObjectReference.Create(this);
+      _turns = await _script.InvokeAsync<bool>("start", _space, _page, Turning.Choice);
+      StateHasChanged();
+    }
+    catch (JSDisconnectedException)
+    {
+      // The page was closed, so there is nothing left to do.
+    }
+  }
+
+  private async Task DrawAsync()
+  {
+    // After a change of a status, for example, the tree is the same as before.
+    if (_drawn is null || !_drawn.IsLike(_graph))
+    {
+      _drawn = _graph;
+      await _script!.RunAsync("draw", _graph.Dots, _graph.Lines);
+    }
+
+    if (_shown != (Selected?.Id, Found, _graph))
+    {
+      _shown = (Selected?.Id, Found, _graph);
+      await _script!.RunAsync("show", _graph.Bright(Selected, Found), Selected?.Id);
+    }
+  }
+
+  private async Task TurnAsync()
+  {
+    Turning.Choice = _turns = !_turns;
+    await _script!.RunAsync("turn", _turns);
+  }
+
+  private Task MoveToAsync(string dot) => _script!.RunAsync("moveTo", dot);
+}

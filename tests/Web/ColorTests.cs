@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
+using Wreq.Web.Graph;
 
 namespace Wreq.Web.Tests;
 
@@ -53,6 +54,27 @@ public sealed partial class ColorTests
     {
         Assert.InRange(Contrast(_colors[front].Light, _colors[back].Light), least, 21);
         Assert.InRange(Contrast(_colors[front].Dark, _colors[back].Dark), least, 21);
+    }
+
+    // It is always dark, so only the dark values count. The script asks for the colors by their names.
+    [Fact]
+    public void Everything_can_be_seen_in_the_3D_view()
+    {
+        var script = File.ReadAllText(PathOf("../../src/Wreq.Web/Components/Pages/GraphView.razor.js"));
+        var paths = Enumerable.Range(0, GraphData.Colors).Select(path => $"path-{path}").ToList();
+
+        Assert.Equal(paths, _colors.Keys.Where(name => name.StartsWith("path-", StringComparison.Ordinal)));
+        Assert.Contains($"[{string.Join(", ", Enumerable.Range(0, GraphData.Colors))}].map(path => color(`path-${{path}}`))", script, StringComparison.Ordinal);
+        Assert.All(["space", "dimmed", "middle", "suspect-line", "cross-line", "tree-line"], name =>
+        {
+            Assert.Contains($"\"{name}\"", script, StringComparison.Ordinal);
+            Assert.Contains(name, _colors.Keys);
+        });
+        Assert.All([.. paths, "middle", "suspect-line", "cross-line", "tree-line"], name => Assert.InRange(Contrast(_colors[name].Dark, _colors["space"].Dark), 3, 21));
+        Assert.InRange(Contrast(_colors["text"].Dark, _colors["space"].Dark), 4.5, 21);
+
+        // What is dimmed must not look like the rest, and can still be seen.
+        Assert.InRange(Contrast(_colors["dimmed"].Dark, _colors["space"].Dark), 1.3, 2);
     }
 
     private static double Contrast(string one, string other)

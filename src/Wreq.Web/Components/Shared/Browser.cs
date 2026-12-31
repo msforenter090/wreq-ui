@@ -16,4 +16,17 @@ public static class Browser
             // The page was closed, so there is nothing left to do.
         }
     }
+
+    /// <summary>Calls a function of a script that belongs to one component.</summary>
+    public static async Task RunAsync(this IJSObjectReference script, string function, params object?[] arguments)
+    {
+        try
+        {
+            await script.InvokeVoidAsync(function, arguments);
+        }
+        catch (JSDisconnectedException)
+        {
+            // The page was closed, so there is nothing left to do.
+        }
+    }
 }

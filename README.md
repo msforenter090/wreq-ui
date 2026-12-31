@@ -2,13 +2,13 @@
 
 The web UI of [wreq](https://github.com/msforenter090/wreq), which keeps the requirements of software projects under control. It is a program of its own and uses only the API of wreq.
 
-**State:** being built. Signing in, the account with the tokens for AI agents, and the list of projects work. The items of a project can be seen as a map or a list, searched and read, and their status can be changed. The forms to create and edit items follow. What the UI has to do is in the repository of wreq, in [`examples/wreq-ui`](https://github.com/msforenter090/wreq/tree/master/examples/wreq-ui).
+**State:** being built. Signing in, the account with the tokens for AI agents, and the list of projects work. The items of a project can be seen as a map, a list or a tree in 3D, searched and read, and their status can be changed. The forms to create and edit items follow. What the UI has to do is in the repository of wreq, in [`examples/wreq-ui`](https://github.com/msforenter090/wreq/tree/master/examples/wreq-ui).
 
 ## What has to be installed
 
 - .NET 11 SDK, with the ASP.NET Core runtime
 - [wreq](https://github.com/msforenter090/wreq) itself, with a user: its README says how to add one
-- A browser from 2024 or newer
+- A browser from 2024 or newer. The 3D view also needs WebGL, which nearly every browser has
 
 ## Start
 
@@ -25,6 +25,7 @@ The UI is then at http://localhost:5090. Sign in with the email address and the 
 | `/` | All projects: open, create or delete one |
 | `/projects/{key}` | The map of a project: the types of its workflow, and below them the items of each path with what links to them |
 | `/projects/{key}/items` | The same items as a list, limited to a path, a type, or those that nothing links to yet |
+| `/projects/{key}/3d` | The whole project as a tree in space. Drag to turn it, use the wheel to zoom, and click a dot for its details |
 | `/projects/{key}/read?item={id}` | The texts of one item in full width, with a table of contents. **Read** in the details leads there |
 | `/account` | Your account: tokens for AI agents, and the password. The menu at your name leads there |
 
@@ -57,4 +58,4 @@ dotnet test
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The 3D view is drawn with [3d-force-graph](https://github.com/vasturiano/3d-force-graph), which is part of this repository. Its license, and those of what it contains, are in [`LICENSES.txt`](src/Wreq.Web/wwwroot/lib/3d-force-graph/LICENSES.txt).

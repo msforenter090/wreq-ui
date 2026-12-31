@@ -6,6 +6,7 @@
     <nav class="tabs" aria-label="Views">
       <a href="@(Address with { View = ProjectView.Map })" aria-current="@(Address.View == ProjectView.Map ? "page" : null)">Map</a>
       <a href="@(Address with { View = ProjectView.Items })" aria-current="@(Address.View == ProjectView.Items ? "page" : null)">Items</a>
+      <a href="@(Address with { View = ProjectView.Graph })" aria-current="@(Address.View == ProjectView.Graph ? "page" : null)">3D</a>
     </nav>
     <SectionOutlet SectionName="tools" />
     <div class="search">
@@ -21,6 +22,9 @@
     case ProjectView.Items:
       <ItemList Content="Content" Address="Address" />
       break;
+    case ProjectView.Graph:
+      <GraphView Content="Content" Address="Address" Found="_found" Selected="Selected" Turning="_turning" OnSelect="Select" />
+      break;
     case ProjectView.Read:
       <ReadingView Content="Content" Item="Selected" Address="Address" Back="Address with { View = _before }" />
       break;
@@ -34,6 +38,7 @@
 @code {
   private readonly MapState _map = new();
   private readonly MapSize _mapSize = new();
+  private readonly GraphTurning _turning = new();
 
   // Where the reading view leads back to. After reloading the page, that is the map.
   private ProjectView _before = ProjectView.Map;

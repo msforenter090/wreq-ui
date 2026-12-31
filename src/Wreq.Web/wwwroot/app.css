@@ -15,6 +15,22 @@
   --done: light-dark(#e6f2e8, #20322a);
   --hover: light-dark(#ebebe7, #2b2f33);
   --shade: light-dark(#1d1f2166, #000000a6);
+
+  /* The 3D view is always dark. The colors of the paths can be told apart, also from the red of suspect links. */
+  --space: light-dark(#101214, #101214);
+  --label: light-dark(#101214b3, #101214b3);
+  --middle: light-dark(#ffffff, #ffffff);
+  --dimmed: light-dark(#33383d, #33383d);
+  --tree-line: light-dark(#7c8288, #7c8288);
+  --cross-line: light-dark(#ffffff, #ffffff);
+  --suspect-line: light-dark(#ff4d4d, #ff4d4d);
+  --path-0: light-dark(#338ced, #338ced);
+  --path-1: light-dark(#e76624, #e76624);
+  --path-2: light-dark(#00a888, #00a888);
+  --path-3: light-dark(#d28e05, #d28e05);
+  --path-4: light-dark(#e24d8b, #e24d8b);
+  --path-5: light-dark(#0aac23, #0aac23);
+  --path-6: light-dark(#9887ef, #9887ef);
 }
 
 :root[data-theme="light"] { color-scheme: light; }
@@ -310,7 +326,7 @@ main:has(> .project) { flex: 1; width: 100%; max-width: none; min-height: 0; pad
 @media (max-width: 900px) {
   body:has(.project) { height: auto; }
   .project { display: block; }
-  .map, .list, .reading { height: 70dvh; }
+  .map, .list, .reading, .graph { height: 70dvh; }
   .list { grid-template: minmax(0, 11rem) minmax(0, 1fr) / minmax(0, 1fr); }
   .paths { border-right: 0; border-bottom: 1px solid var(--line); }
   .details { width: auto; border-left: 0; border-top: 1px solid var(--line); }
@@ -438,3 +454,28 @@ main:has(> .project) { flex: 1; width: 100%; max-width: none; min-height: 0; pad
 #blazor-error-ui { display: none; position: fixed; inset: auto 1rem 1rem; margin: 0; }
 
 .only-read { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* The 3D view. The script moves the labels to their dots. */
+.graph { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: var(--space); color-scheme: dark; }
+.space { position: absolute; inset: 0; }
+.dot-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: 18rem;
+  margin: .5rem 0 0 .5rem;
+  padding: 0 .3rem;
+  overflow: hidden;
+  border: 0;
+  background: var(--label);
+  color: var(--text);
+  font-size: .8rem;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+strong.dot-label, .dot-label.selected { font-size: .95rem; pointer-events: none; }
+.dot-label.selected { z-index: 1; outline: 1px solid var(--text); }
+.dot-label.covered:not(:focus-visible) { opacity: 0; pointer-events: none; }
+.dot-label:focus-visible { z-index: 2; }
+.graph-failed { padding: 1.5rem; }

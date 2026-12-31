@@ -5,6 +5,9 @@ public enum ProjectView
     Map,
     Items,
 
+    /// <summary>The project as a tree in space.</summary>
+    Graph,
+
     /// <summary>One item in full width. It is opened from another view, and leads back to that one.</summary>
     Read,
 }
@@ -39,6 +42,7 @@ public sealed record ProjectAddress(string Key)
     {
         null => ProjectView.Map,
         "items" => ProjectView.Items,
+        "3d" => ProjectView.Graph,
         "read" => ProjectView.Read,
         _ => null,
     };
@@ -51,6 +55,7 @@ public sealed record ProjectAddress(string Key)
         {
             ProjectView.Map => "",
             ProjectView.Items => "/items",
+            ProjectView.Graph => "/3d",
             ProjectView.Read => "/read",
             var other => throw new InvalidOperationException($"Unknown view: {other}"),
         };

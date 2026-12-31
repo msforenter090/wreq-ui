@@ -22,10 +22,11 @@ What the UI must do is in the repository of wreq, in `examples/wreq-ui/seed.yaml
 | `Projects` | A project as it was read: all items and links, what is found in it, its address, and the words for the names in its workflow |
 | `Texts` | Markdown, made into safe HTML with Markdig |
 | `Map` | What there is to draw on the map, without drawing it |
+| `Graph` | What there is to draw in the 3D view, without drawing it |
 | `Components/Pages` | The pages, and the boxes that belong to one page |
 | `Components/Shared` | What several pages use |
 | `Components/Layout` | What is around each page |
-| `wwwroot` | `app.css`, `theme.js` (colors, before the page is drawn) and `start.js` (everything else in the browser) |
+| `wwwroot` | `app.css`, `theme.js` (colors, before the page is drawn), `start.js` (everything else in the browser), and `lib` with the library for 3D |
 
 `WebApp.cs` puts it all together.
 
@@ -45,6 +46,8 @@ What the UI must do is in the repository of wreq, in `examples/wreq-ui/seed.yaml
 - `FormattedText` is the only place that makes HTML from a text, and links in it are written by `SafeLinks`. Never use `MarkupString` anywhere else (REQ-16).
 - A link on the page selects an item. A click on the map shows its effect at once and changes the address afterwards; `MapView` tells the two ways apart.
 - How the map is made is in `examples/wreq-ui/docs/drawing-a-project.md`. `ProjectMap` knows where an item belongs, `MapState` what is open, and `MapLayout` what there is to draw. Rules belong there and not into `MapView.razor`. The lines are borders in `app.css`, because only the browser knows how high a box is.
+- The 3D view: `GraphData` decides what there is and what stays bright, `GraphView.razor.js` only draws it, and `GraphView.razor` loads both the script and the library when the view is opened. An error in the script must not end the page (REQ-14). Tests see only what the script is asked for, so look at every change of it in a browser, also with the setting for less motion.
+- `lib/3d-force-graph` is unchanged from npm. A new version needs a new `LICENSES.txt`, because it contains other packages.
 - A change is sent with the revision that the user has seen. When somebody else was faster (`ApiError.IsChangedElsewhere`), read the project again and say so. `StatusChoice` shows how.
 - A color has one name in `app.css`, with a light and a dark value. `ColorTests` checks that, and that it can be read.
 - The browser refuses everything from other servers, and scripts that are not files of the UI (`AddSafetyHeaders`). So no `<script>` with code and no `onclick="..."` in a page.
