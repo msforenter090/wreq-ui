@@ -1,0 +1,72 @@
+@typeparam T
+@implements IDisposable
+
+@* Reads something from the API and shows it. When that fails, it says why, and offers to try again where that can help. *@
+@if (_error is not null)
+{
+  <div class="problem" role="alert">
+    <p>@_error.Message</p>
+    @if (_error.Kind is ApiErrorKind.NoAnswer or ApiErrorKind.NotSignedIn)
+    {
+      <button type="button" @onclick="ReloadAsync" disabled="@_isBusy">Try again</button>
+    }
+  </div>
+}
+@if (_hasValue)
+{
+  @ChildContent(_value!)
+}
+else if (_error is null)
+{
+  <p class="loading">Loading…</p>
+}
+
+@code {
+  private readonly CancellationTokenSource _gone = new();
+  private ApiError? _error;
+  private T? _value;
+  private bool _hasValue;
+  private bool _isBusy;
+
+  [Parameter, EditorRequired]
+  public Func<CancellationToken, Task<ApiResult<T>>> Source { get; set; } = null!;
+
+  [Parameter, EditorRequired]
+  public RenderFragment<T> ChildContent { get; set; } = null!;
+
+  /// <summary>Reads it again, for example after a change. What was read before stays until then, also when it fails.</summary>
+  public async Task ReloadAsync()
+  {
+    _isBusy = true;
+    try
+    {
+      var result = await Source(_gone.Token);
+      _error = result.Error;
+      if (result.IsSuccess)
+      {
+        _value = result.Value;
+        _hasValue = true;
+      }
+    }
+    catch (OperationCanceledException) when (_gone.IsCancellationRequested)
+    {
+      return;
+    }
+    finally
+    {
+      _isBusy = false;
+    }
+
+#pragma warning disable BL0012 // Another component can have called this, and then nothing else draws the new value.
+    StateHasChanged();
+#pragma warning restore BL0012
+  }
+
+  public void Dispose()
+  {
+    _gone.Cancel();
+    _gone.Dispose();
+  }
+
+  protected override Task OnInitializedAsync() => ReloadAsync();
+}

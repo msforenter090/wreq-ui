@@ -1,0 +1,73 @@
+@using Microsoft.AspNetCore.Http.HttpResults
+@page "/sign-in"
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+@layout PlainLayout
+@inject ISignInApi Api
+@inject NavigationManager Navigation
+
+<PageTitle>Sign in – wreq</PageTitle>
+<h1>Sign in</h1>
+@if (OnlyHere)
+{
+  <p class="problem" role="status">
+    You are signed out in this browser. wreq could not be reached, so the sign-in itself ends only when it was not used for a while.
+  </p>
+}
+<form method="post" class="narrow" @formname="sign-in" @onsubmit="SignInAsync" novalidate>
+  @if (_error is not null)
+  {
+    <div class="problem" role="alert">
+      <p>@_error.Message</p>
+      @foreach (var (field, messages) in _error.Fields ?? new Dictionary<string, string[]>())
+      {
+        <p>@field: @string.Join(' ', messages)</p>
+      }
+    </div>
+  }
+  <div class="field">
+    <label for="email">Email address</label>
+    <input id="email" name="Email" type="email" value="@Email" autocomplete="username" autofocus="@(_error is null)" />
+  </div>
+  <div class="field">
+    <label for="password">Password</label>
+    <input id="password" name="Password" type="password" autocomplete="current-password" autofocus="@(_error is not null)" />
+  </div>
+  <div class="buttons">
+    <button type="submit" class="main">Sign in</button>
+  </div>
+</form>
+
+@code {
+  private ApiError? _error;
+
+  [CascadingParameter]
+  private HttpContext Http { get; set; } = null!;
+
+  [SupplyParameterFromForm(FormName = "sign-in")]
+  private string? Email { get; set; }
+
+  [SupplyParameterFromForm(FormName = "sign-in")]
+  private string? Password { get; set; }
+
+  [SupplyParameterFromQuery(Name = SignInCookie.NextParameter)]
+  private string? Next { get; set; }
+
+  [SupplyParameterFromQuery(Name = SignInEndpoints.OnlyHereParameter)]
+  private bool OnlyHere { get; set; }
+
+  private async Task SignInAsync()
+  {
+    var result = await Api.SignInAsync(Email, Password, Http.RequestAborted);
+    if (!result.IsSuccess)
+    {
+      _error = result.Error;
+      return;
+    }
+
+    await Http.SignInWithCookieAsync(result.Value.Token, result.Value.User.Name, Email!.Trim());
+
+    // The address can come from anyone, for example in a link in a mail.
+    Navigation.NavigateTo(Next is ['/', ..] && RedirectHttpResult.IsLocalUrl(Next) ? Next : "/");
+  }
+}

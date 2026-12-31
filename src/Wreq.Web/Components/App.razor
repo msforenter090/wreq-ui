@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <base href="/" />
+  @* Before everything else, and not deferred: the page must never be drawn in the wrong colors. *@
+  <script src="@Assets["theme.js"]"></script>
+  <link rel="stylesheet" href="@Assets["app.css"]" />
+  <link rel="icon" type="image/svg+xml" href="@Assets["favicon.svg"]" />
+  <HeadOutlet @rendermode="_mode" />
+</head>
+<body>
+  <noscript>wreq needs JavaScript: its pages run on the server, and the browser shows them over a permanent connection.</noscript>
+  <Routes @rendermode="_mode" />
+  @if (_mode is not null)
+  {
+    <LostConnection />
+    <script src="@Assets["_framework/blazor.web.js"]" autostart="false"></script>
+    <script src="@Assets["start.js"]"></script>
+  }
+</body>
+</html>
+
+@code {
+  // Drawing each page on the server first would read everything from the API twice.
+  private static readonly IComponentRenderMode _interactive = new InteractiveServerRenderMode(prerender: false);
+
+  private IComponentRenderMode? _mode;
+
+  [CascadingParameter]
+  private HttpContext Http { get; set; } = null!;
+
+  // Pages that change the cookie, or that need no connection, are answers to plain requests.
+  protected override void OnInitialized() => _mode = Http.AcceptsInteractiveRouting() ? _interactive : null;
+}

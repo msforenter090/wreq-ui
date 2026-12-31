@@ -1,0 +1,159 @@
+using System.Net;
+using Wreq.Web.Api;
+using Wreq.Web.Auth;
+
+namespace Wreq.Web.Tests.Api;
+
+public sealed class ApiConnectionTests
+{
+    private const string Ended = """{ "detail": "This needs a valid token.", "code": "auth.required" }""";
+    private const string Shop = """{ "key": "SHOP", "name": "Web shop", "workflow": { "name": "wreq", "version": 2 } }""";
+    private const string Create = """POST http://wreq.test/base/v1/projects Bearer {0} {"key":"SHOP","name":"Web shop","workflow":{"name":"wreq","version":2}}""";
+
+    private readonly FakeApi _api = new();
+    private readonly FakeCookie _cookie = new("old-token");
+    private readonly UserSession _session;
+    private readonly ProjectApi _projects;
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public ApiConnectionTests()
+    {
+        _session = new UserSession(_cookie);
+        _projects = new ProjectApi(new ApiConnection(_api.Client(), _session));
+    }
+
+    // AC-65
+    [Fact]
+    public async Task What_was_refused_is_sent_again_after_signing_in()
+    {
+        _api.Refuse(HttpStatusCode.Unauthorized, Ended).Answer(HttpStatusCode.Created, Shop);
+        var creating = CreateAsync();
+        await WaitForQuestionAsync();
+        Assert.False(creating.IsCompleted);
+
+        _session.SignedInAgain("new-token");
+
+        Assert.Equal("SHOP", (await creating).Value.Key);
+        Assert.Equal([Create.Replace("{0}", "old-token"), Create.Replace("{0}", "new-token")], _api.Requests);
+        Assert.False(_session.IsAsking);
+    }
+
+    [Fact]
+    public async Task Without_signing_in_nothing_is_sent_and_the_next_try_asks_again()
+    {
+        _api.Refuse(HttpStatusCode.Unauthorized, Ended).Refuse(HttpStatusCode.Unauthorized, Ended).Answer(HttpStatusCode.OK, Shop);
+        var first = CreateAsync();
+        await WaitForQuestionAsync();
+        _session.NotNow();
+
+        Assert.Equal(ApiErrorKind.NotSignedIn, (await first).Error!.Kind);
+        Assert.True(_session.HasEnded);
+        Assert.Single(_api.Requests);
+
+        var second = CreateAsync();
+        await WaitForQuestionAsync();
+        _session.SignedInAgain("new-token");
+
+        Assert.True((await second).IsSuccess);
+        Assert.False(_session.HasEnded);
+    }
+
+    [Fact]
+    public async Task Several_requests_ask_only_once()
+    {
+        var late = new TaskCompletionSource();
+        _api.Refuse(HttpStatusCode.Unauthorized, Ended)
+            .Refuse(HttpStatusCode.Unauthorized, Ended)
+            .Fail(async _ =>
+            {
+                await late.Task;
+                return new HttpResponseMessage(HttpStatusCode.Unauthorized) { Content = new StringContent(Ended, new System.Net.Http.Headers.MediaTypeHeaderValue("application/problem+json")) };
+            })
+            .Answer(HttpStatusCode.OK, Shop)
+            .Answer(HttpStatusCode.OK, Shop)
+            .Answer(HttpStatusCode.OK, Shop);
+        var questions = 0;
+        _session.Changed += () => questions += _session.IsAsking ? 1 : 0;
+
+        var requests = new[] { CreateAsync(), CreateAsync(), CreateAsync() };
+        await WaitForQuestionAsync();
+        _session.SignedInAgain("new-token");
+
+        // This refusal is about the old token too, but there is a new one by now.
+        late.SetResult();
+
+        Assert.All(await Task.WhenAll(requests), result => Assert.True(result.IsSuccess));
+        Assert.Equal(1, questions);
+    }
+
+    [Fact]
+    public async Task A_page_stays_with_its_user_when_the_cookie_changes()
+    {
+        _api.Answer(HttpStatusCode.OK, Shop).Answer(HttpStatusCode.OK, Shop);
+        await CreateAsync();
+        _cookie.Token = "token of somebody else";
+        await CreateAsync();
+
+        Assert.All(_api.Requests, request => Assert.Contains("old-token", request));
+    }
+
+    // AC-38
+    [Fact]
+    public async Task Everything_goes_to_the_API()
+    {
+        var account = new AccountApi(new ApiConnection(_api.Client(), _session));
+        var signIn = new SignInApi(_api.Client());
+        var id = Guid.Parse("0199a1b2-0000-7000-8000-000000000001");
+        _api.Answer(HttpStatusCode.OK, """{ "items": [{ "key": "SHOP", "name": "Web shop", "workflow": { "name": "wreq", "version": 2 } }] }""")
+            .Answer(HttpStatusCode.OK, Shop)
+            .Answer(HttpStatusCode.NoContent)
+            .Answer(HttpStatusCode.OK, """{ "items": [{ "name": "wreq", "version": 1, "createdAtUtc": "2027-01-01T00:00:00Z" }] }""")
+            .Answer(HttpStatusCode.OK, $$"""{ "id": "{{id}}", "name": "Ana", "email": "ana@example.org" }""")
+            .Answer(HttpStatusCode.NoContent)
+            .Answer(HttpStatusCode.OK, $$"""{ "items": [{ "id": "{{id}}", "name": "Laptop", "createdAtUtc": "2027-01-01T00:00:00Z", "lastUsedAtUtc": null, "expiresAtUtc": "2027-04-01T00:00:00Z" }] }""")
+            .Answer(HttpStatusCode.Created, """{ "id": "x", "name": "Laptop", "createdAtUtc": "2027-01-01T00:00:00Z", "expiresAtUtc": "2027-04-01T00:00:00Z", "token": "wreq_1" }""")
+            .Answer(HttpStatusCode.NoContent)
+            .Answer(HttpStatusCode.OK, $$"""{ "token": "t", "expiresAtUtc": "2027-01-15T00:00:00Z", "user": { "id": "{{id}}", "name": "Ana" } }""")
+            .Answer(HttpStatusCode.NoContent);
+
+        Assert.Equal("Web shop", Assert.Single((await _projects.ListAsync(Ct)).Value).Name);
+        Assert.True((await _projects.GetAsync("a/../b?c", Ct)).IsSuccess);
+        Assert.True((await _projects.DeleteAsync("SHOP", Ct)).IsSuccess);
+        Assert.Equal([new WorkflowRef("wreq", 1)], (await _projects.ListWorkflowsAsync(Ct)).Value);
+        Assert.Equal(new Account(id, "Ana", "ana@example.org"), (await account.GetAsync(Ct)).Value);
+        Assert.True((await account.ChangePasswordAsync("a", "b", Ct)).IsSuccess);
+        Assert.Null(Assert.Single((await account.ListTokensAsync(Ct)).Value).LastUsedAtUtc);
+        Assert.Equal("wreq_1", (await account.CreateTokenAsync("Laptop", 30, Ct)).Value.Token);
+        Assert.True((await account.WithdrawTokenAsync(id, Ct)).IsSuccess);
+        Assert.Equal(new SignedIn("t", new SignedInUser(id, "Ana")), (await signIn.SignInAsync("ana@example.org", "p", Ct)).Value);
+        Assert.True((await signIn.SignOutAsync("t", Ct)).IsSuccess);
+
+        Assert.Equal(
+            [
+                "GET v1/projects Bearer old-token",
+                "GET v1/projects/a%2F..%2Fb%3Fc Bearer old-token",
+                "DELETE v1/projects/SHOP Bearer old-token",
+                "GET v1/workflows Bearer old-token",
+                "GET v1/account Bearer old-token",
+                """PUT v1/account/password Bearer old-token {"currentPassword":"a","newPassword":"b"}""",
+                "GET v1/account/tokens Bearer old-token",
+                """POST v1/account/tokens Bearer old-token {"name":"Laptop","days":30}""",
+                $"DELETE v1/account/tokens/{id} Bearer old-token",
+                """POST v1/sign-in - {"email":"ana@example.org","password":"p"}""",
+                "POST v1/sign-out Bearer t",
+            ],
+            _api.Requests.Select(request => request.Replace(FakeApi.Address.AbsoluteUri, "")));
+    }
+
+    private Task<ApiResult<Project>> CreateAsync() => _projects.CreateAsync("SHOP", "Web shop", new WorkflowRef("wreq", 2), Ct);
+
+    private async Task WaitForQuestionAsync()
+    {
+        for (var i = 0; !_session.IsAsking; i++)
+        {
+            Assert.True(i < 1000, "Nobody was asked to sign in again.");
+            await Task.Delay(5, Ct);
+        }
+    }
+}

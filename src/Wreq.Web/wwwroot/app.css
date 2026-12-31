@@ -1,0 +1,178 @@
+/* Every color has one name, with a light and a dark value. No other rule in this file has a color of its own. */
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#f6f6f4, #17191b);
+  --surface: light-dark(#ffffff, #202326);
+  --text: light-dark(#1d1f21, #e7e7e4);
+  --muted: light-dark(#5b6065, #a5aab0);
+  --line: light-dark(#d9d9d4, #3a3e42);
+  --control-line: light-dark(#858a8f, #7c8288);
+  --accent: light-dark(#1f5f8b, #8cc1e8);
+  --on-accent: light-dark(#ffffff, #12202b);
+  --danger: light-dark(#a8281f, #f3a79f);
+  --on-danger: light-dark(#ffffff, #2b1210);
+  --problem: light-dark(#fbeae8, #3a2423);
+  --done: light-dark(#e6f2e8, #20322a);
+  --hover: light-dark(#ebebe7, #2b2f33);
+  --shade: light-dark(#1d1f2166, #000000a6);
+}
+
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+[data-theme="light"] .when-dark, [data-theme="dark"] .when-light { display: none; }
+
+*, ::before, ::after { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--text);
+  font: 1rem/1.5 system-ui, sans-serif;
+}
+
+h1, h2 { line-height: 1.25; margin: 0 0 1rem; }
+h1 { font-size: 1.6rem; }
+h1:focus { outline: none; }
+h2 { font-size: 1.15rem; }
+p { margin: 0 0 1rem; max-width: 42rem; }
+a { color: var(--accent); }
+code { font: .9em/1.4 ui-monospace, monospace; }
+section { margin-top: 2.5rem; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+main { max-width: 64rem; margin: 0 auto; padding: 2rem 1rem 4rem; }
+
+.top {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  height: 3rem;
+  padding: 0 1rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+
+.brand { margin-right: auto; color: var(--text); font-weight: 650; text-decoration: none; }
+
+button {
+  padding: .4rem .9rem;
+  border: 1px solid var(--control-line);
+  border-radius: .35rem;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+button:hover { background: var(--hover); }
+button.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+button.danger { background: var(--danger); border-color: var(--danger); color: var(--on-danger); }
+button.main:hover, button.danger:hover { filter: brightness(1.1); }
+button:disabled { opacity: .5; cursor: default; filter: none; }
+button.quiet { background: none; border-color: transparent; white-space: nowrap; }
+button.quiet:hover { background: var(--hover); }
+.user { max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.menu {
+  position: fixed;
+  inset: 3.2rem 1rem auto auto;
+  min-width: 10rem;
+  margin: 0;
+  padding: .3rem;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: .4rem;
+}
+
+.menu a, .menu button {
+  display: block;
+  width: 100%;
+  padding: .4rem .7rem;
+  border: 0;
+  border-radius: .25rem;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  text-decoration: none;
+}
+
+.menu a:hover, .menu button:hover { background: var(--hover); }
+
+table { width: 100%; margin: 0 0 1.5rem; border-collapse: collapse; background: var(--surface); }
+th, td { padding: .55rem .8rem; border: 1px solid var(--line); border-width: 1px 0; text-align: left; overflow-wrap: anywhere; }
+th { color: var(--muted); font-size: .85rem; font-weight: 600; }
+td:last-child, th:last-child { text-align: right; }
+
+/* Side by side, the columns would be too narrow for a word. */
+@media (max-width: 40rem) {
+  thead { display: none; }
+  tr { display: grid; grid-template-columns: 1fr auto; align-items: center; padding: .5rem 0; border-bottom: 1px solid var(--line); }
+  td { grid-column: 1; padding: .15rem .8rem; border: 0; }
+  td:last-child { grid-area: 1 / 2; }
+  td[data-label]::before { content: attr(data-label) ": "; color: var(--muted); }
+}
+
+dl { display: grid; grid-template-columns: max-content 1fr; gap: .3rem 1.5rem; }
+dt { color: var(--muted); }
+dd { margin: 0; overflow-wrap: anywhere; }
+
+.narrow { max-width: 24rem; }
+.field { margin-bottom: 1rem; }
+.field label { display: block; margin-bottom: .2rem; font-weight: 600; }
+.field p { margin: .25rem 0 0; font-size: .9rem; }
+
+input, select {
+  width: 100%;
+  padding: .45rem .6rem;
+  border: 1px solid var(--control-line);
+  border-radius: .35rem;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+[aria-invalid="true"] { border-color: var(--danger); }
+.message { color: var(--danger); }
+.hint, .loading { color: var(--muted); }
+
+/* Most answers are there before anybody could read this. */
+.loading { animation: appear 0s .3s backwards; }
+@keyframes appear { from { visibility: hidden; } }
+
+.buttons { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1.25rem; }
+.problem, .done, .banner { max-width: none; margin: 0 0 1rem; padding: .75rem 1rem; border-radius: .35rem; }
+.problem { background: var(--problem); border-left: 3px solid var(--danger); }
+.done { background: var(--done); }
+.banner { background: var(--problem); border-radius: 0; }
+.problem p:last-child { margin-bottom: 0; }
+
+dialog {
+  width: min(34rem, calc(100vw - 2rem));
+  padding: 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: .6rem;
+  background: var(--surface);
+  color: var(--text);
+}
+
+dialog:focus-visible { outline: none; }
+dialog::backdrop { background: var(--shade); }
+
+.copy { display: flex; align-items: start; gap: .6rem; margin-bottom: 1rem; }
+.copy code, pre {
+  flex: 1;
+  margin: 0;
+  padding: .5rem .7rem;
+  border: 1px solid var(--line);
+  border-radius: .35rem;
+  background: var(--page);
+  overflow-wrap: anywhere;
+}
+
+pre { margin-bottom: 1rem; white-space: pre-wrap; }
+
+/* Blazor shows this box when something goes wrong that nobody has expected. */
+#blazor-error-ui { display: none; position: fixed; inset: auto 1rem 1rem; margin: 0; }
+
+.only-read { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

@@ -1,0 +1,10 @@
+@* start.js copies it. The text does not have to come back to the server for that. *@
+<div class="copy">
+  <code>@Text</code>
+  <button type="button" data-copy>Copy</button>
+</div>
+
+@code {
+  [Parameter, EditorRequired]
+  public string Text { get; set; } = "";
+}

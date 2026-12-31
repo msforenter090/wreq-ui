@@ -1,0 +1,45 @@
+@implements IAsyncDisposable
+@inject IJSRuntime Js
+
+@* A box over the page. It is open as long as it is drawn. The browser keeps the rest of the page out of reach meanwhile. *@
+<dialog @ref="_dialog" aria-labelledby="@_id" @onclose="OnClose">
+  <h2 id="@_id">@Title</h2>
+  @ChildContent
+</dialog>
+
+@code {
+  private readonly string _id = $"dialog-{Guid.NewGuid():N}";
+  private ElementReference _dialog;
+
+  [Parameter, EditorRequired]
+  public string Title { get; set; } = "";
+
+  /// <summary>The user has closed the box with the Escape key.</summary>
+  [Parameter, EditorRequired]
+  public EventCallback OnClose { get; set; }
+
+  [Parameter]
+  public RenderFragment? ChildContent { get; set; }
+
+  protected override async Task OnAfterRenderAsync(bool firstRender)
+  {
+    if (firstRender)
+    {
+      await RunAsync("wreq.showDialog", _dialog);
+    }
+  }
+
+  public async ValueTask DisposeAsync() => await RunAsync("wreq.dialogIsGone");
+
+  private async Task RunAsync(string function, params object?[] arguments)
+  {
+    try
+    {
+      await Js.InvokeVoidAsync(function, arguments);
+    }
+    catch (JSDisconnectedException)
+    {
+      // The page was closed, so there is nothing left to do.
+    }
+  }
+}

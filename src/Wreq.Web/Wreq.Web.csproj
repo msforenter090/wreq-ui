@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <RootNamespace>Wreq.Web</RootNamespace>
+    <!-- Pages exist only where they are asked for by name, so a wrong address in a link is an answer 404 and not an exception. -->
+    <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
+  </PropertyGroup>
+</Project>

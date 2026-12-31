@@ -1,0 +1,13 @@
+@using System.Globalization
+@inject TimeProvider Clock
+
+@* The UI runs on the computer of its user (REQ-33), so the time zone of the server is theirs. *@
+<time datetime="@Utc.ToString("O", CultureInfo.InvariantCulture)">@Text</time>
+
+@code {
+  [Parameter, EditorRequired]
+  public DateTime Utc { get; set; }
+
+  private string Text => TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(Utc, DateTimeKind.Utc), Clock.LocalTimeZone)
+    .ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+}

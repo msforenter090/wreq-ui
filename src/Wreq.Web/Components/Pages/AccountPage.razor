@@ -1,0 +1,15 @@
+@page "/account"
+@inject IAccountApi Api
+
+<PageTitle>Account – wreq</PageTitle>
+<h1>Account</h1>
+<Loaded T="Account" Source="Api.GetAsync">
+  <dl>
+    <dt>Name</dt>
+    <dd>@context.Name</dd>
+    <dt>Email address</dt>
+    <dd>@context.Email</dd>
+  </dl>
+</Loaded>
+<AgentTokens />
+<ChangePassword />

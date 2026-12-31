@@ -1,0 +1,43 @@
+@inject IProjectApi Api
+
+<Dialog Title="@($"Delete {Project.Name}")" OnClose="OnClose">
+  <p>
+    All items of this project will be gone, with every version of them and all their links. Nothing can bring them back.
+    The workflow stays.
+  </p>
+  <ApiForm OnSubmit="DeleteAsync" SubmitText="Delete the project" IsDangerous="true" IsBlocked="_typed != Project.Key">
+    <ChildContent>
+      <TextField Label="@($"Type {Project.Key} to delete it")" Name="key" @bind-Value="_typed" IsFirst="true" />
+    </ChildContent>
+    <Buttons>
+      <button type="button" @onclick="OnClose">Cancel</button>
+    </Buttons>
+  </ApiForm>
+</Dialog>
+
+@code {
+  private string _typed = "";
+
+  [Parameter, EditorRequired]
+  public Project Project { get; set; } = null!;
+
+  [Parameter, EditorRequired]
+  public EventCallback OnClose { get; set; }
+
+  [Parameter, EditorRequired]
+  public EventCallback OnDeleted { get; set; }
+
+  private async Task DeleteAsync(Submission form)
+  {
+    var result = await Api.DeleteAsync(Project.Key, form.Ct);
+
+    // Not found: somebody else has deleted it already. That is what the user wanted too.
+    if (!result.IsSuccess && result.Error.Kind != ApiErrorKind.NotFound)
+    {
+      form.Error = result.Error;
+      return;
+    }
+
+    await OnDeleted.InvokeAsync();
+  }
+}

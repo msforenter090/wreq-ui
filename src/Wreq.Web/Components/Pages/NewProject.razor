@@ -1,0 +1,72 @@
+@inject IProjectApi Api
+@inject NavigationManager Navigation
+
+<Dialog Title="New project" OnClose="OnClose">
+  <Loaded T="IReadOnlyList<WorkflowRef>" Source="ReadNewestAsync">
+    @if (context.Count == 0)
+    {
+      <p>
+        A project needs a workflow: a file that says which kinds of items there are, with their fields, statuses and links.
+        wreq has none yet.
+      </p>
+      <p>Load one in the folder of wreq. The file that comes with it is a start:</p>
+      <pre><code>dotnet run --project src/Wreq.Api -- seed-workflow ../../examples/wreq/workflow.yaml</code></pre>
+      <div class="buttons">
+        <button type="button" @onclick="OnClose" autofocus>Close</button>
+      </div>
+    }
+    else
+    {
+      <ApiForm OnSubmit="CreateAsync" SubmitText="Create the project">
+        <ChildContent>
+          <TextField Label="Name" Name="name" @bind-Value="_name" IsFirst="true" />
+          <TextField Label="Key" Name="key" @bind-Value="_key" Hint="A short name for addresses and commands, such as SHOP. It cannot be changed." />
+          <TextField Label="Workflow" Name="workflow" @bind-Value="_workflow" Options="[.. context.Select(Describe)]"
+                     Hint="The project keeps this version, also when there is a newer one." />
+        </ChildContent>
+        <Buttons>
+          <button type="button" @onclick="OnClose">Cancel</button>
+        </Buttons>
+      </ApiForm>
+    }
+  </Loaded>
+</Dialog>
+
+@code {
+  private IReadOnlyList<WorkflowRef> _workflows = [];
+  private string _name = "";
+  private string _key = "";
+  private string _workflow = "";
+
+  [Parameter, EditorRequired]
+  public EventCallback OnClose { get; set; }
+
+  private static string Describe(WorkflowRef workflow) => $"{workflow.Name} version {workflow.Version}";
+
+  private async Task<ApiResult<IReadOnlyList<WorkflowRef>>> ReadNewestAsync(CancellationToken ct)
+  {
+    var result = (await Api.ListWorkflowsAsync(ct)).Select(all => Newest(all));
+    if (result.IsSuccess)
+    {
+      _workflows = result.Value;
+      _workflow = _workflows.Count == 0 ? "" : Describe(_workflows[0]);
+    }
+
+    return result;
+  }
+
+  private static IReadOnlyList<WorkflowRef> Newest(IReadOnlyList<WorkflowRef> all) =>
+    [.. all.GroupBy(workflow => workflow.Name).Select(versions => versions.MaxBy(workflow => workflow.Version)!).OrderBy(w => w.Name)];
+
+  private async Task CreateAsync(Submission form)
+  {
+    // The version that is shown, and not whatever is the newest by now.
+    var workflow = _workflows.Single(w => Describe(w) == _workflow);
+    var result = await Api.CreateAsync(_key, _name, workflow, form.Ct);
+    form.Error = result.Error;
+    if (result.IsSuccess)
+    {
+      Navigation.NavigateTo($"/projects/{result.Value.Key}");
+    }
+  }
+}

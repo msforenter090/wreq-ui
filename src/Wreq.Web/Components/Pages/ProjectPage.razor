@@ -1,0 +1,15 @@
+@page "/projects/{Key}"
+@inject IProjectApi Api
+
+<PageTitle>@Key – wreq</PageTitle>
+<Loaded T="Project" @key="Key" Source="ct => Api.GetAsync(Key, ct)">
+  <h1>@context.Name</h1>
+  <p>@context.Key, @context.Workflow.Name version @context.Workflow.Version</p>
+  <p class="hint">The map of the project will be here. It is not built yet.</p>
+</Loaded>
+<p><a href="/">All projects</a></p>
+
+@code {
+  [Parameter]
+  public string Key { get; set; } = "";
+}

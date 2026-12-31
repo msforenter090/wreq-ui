@@ -1,0 +1,53 @@
+@page "/"
+@inject IProjectApi Api
+
+<PageTitle>Projects – wreq</PageTitle>
+<h1>Projects</h1>
+<Loaded T="IReadOnlyList<Project>" @ref="_projects" Source="Api.ListAsync">
+  @if (context.Count == 0)
+  {
+    <p>There are no projects yet.</p>
+    <button type="button" class="main" @onclick="() => _isCreating = true">Create a project</button>
+  }
+  else
+  {
+    <table class="projects">
+      <thead>
+        <tr><th>Project</th><th>Key</th><th>Workflow</th><th><span class="only-read">Actions</span></th></tr>
+      </thead>
+      <tbody>
+        @foreach (var project in context)
+        {
+          <tr @key="project.Key">
+            <td><a href="/projects/@project.Key">@project.Name</a></td>
+            <td data-label="Key"><code>@project.Key</code></td>
+            <td data-label="Workflow">@project.Workflow.Name version @project.Workflow.Version</td>
+            <td><button type="button" class="quiet" @onclick="() => _toDelete = project" aria-label="Delete @project.Name">Delete</button></td>
+          </tr>
+        }
+      </tbody>
+    </table>
+    <button type="button" class="main" @onclick="() => _isCreating = true">New project</button>
+  }
+</Loaded>
+
+@if (_isCreating)
+{
+  <NewProject OnClose="() => _isCreating = false" />
+}
+@if (_toDelete is not null)
+{
+  <DeleteProject Project="_toDelete" OnClose="() => _toDelete = null" OnDeleted="DeletedAsync" />
+}
+
+@code {
+  private Loaded<IReadOnlyList<Project>> _projects = null!;
+  private Project? _toDelete;
+  private bool _isCreating;
+
+  private async Task DeletedAsync()
+  {
+    _toDelete = null;
+    await _projects.ReloadAsync();
+  }
+}

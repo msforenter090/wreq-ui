@@ -1,0 +1,9 @@
+<AuthorizeView>
+  <button type="button" class="quiet user" popovertarget="user-menu">@context.User.Identity?.Name</button>
+  <div id="user-menu" class="menu" popover>
+    <a href="/account">Account</a>
+    <form method="post" action="@SignInEndpoints.SignOutPath">
+      <button type="submit">Sign out</button>
+    </form>
+  </div>
+</AuthorizeView>

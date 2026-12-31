@@ -1,0 +1,10 @@
+@inject UserSession Session
+
+@* Nobody sees it. It tells the password manager of the browser whose password the form is about. *@
+<input type="text" autocomplete="username" value="@_email" hidden readonly />
+
+@code {
+  private string _email = "";
+
+  protected override async Task OnInitializedAsync() => _email = (await Session.GetUserAsync()).Email;
+}

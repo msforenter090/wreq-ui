@@ -1,0 +1,59 @@
+# wreq-ui
+
+The web UI of wreq: Blazor pages that run on the server. The API is in the repository `wreq`, and the UI knows nothing of wreq but its HTTP API.
+
+What the UI must do is in the repository of wreq, in `examples/wreq-ui/seed.yaml` and `examples/wreq-ui/requirements/`; decisions are there too (`ADR-…`). Read the requirement before you change the code. `status: approved` means agreed and built. A path with `planned` means wanted, but not now.
+
+## Rules of the author
+
+- A question or an agreement is not yet the order to build something. Say what you would do, and ask.
+- Commit and push only when asked. Each feature has its own branch, and the author merges.
+- C# and Blazor. No Python, no TypeScript, and only a few lines of JavaScript, where a page cannot do without. Dependency injection everywhere.
+- Tests mock the API, and check which method was called, with what, and how many times.
+- `README.md` and this file are kept up to date.
+- The repository is public: no email address, token or path of someone's computer in it.
+
+## How the code is built
+
+| Folder in `src/Wreq.Web` | Has |
+|---|---|
+| `Api` | The requests to the API, and the UI's own models of the answers |
+| `Auth` | The sign-in: cookie, session of an open page, signing out |
+| `Components/Pages` | The pages, and the boxes that belong to one page |
+| `Components/Shared` | What several pages use |
+| `Components/Layout` | What is around each page |
+| `wwwroot` | `app.css`, `theme.js` (colors, before the page is drawn) and `start.js` (everything else in the browser) |
+
+`WebApp.cs` puts it all together.
+
+- The UI repeats no rule of the API. It sends what was typed, and shows the message of the API at the field it is about. When a message has no field, change the API.
+- Pages use `IProjectApi`, `IAccountApi` and so on. An `ApiResult` has a value or an `ApiError`. That the API refuses something or does not run is no exception.
+- A page that reads something uses `Loaded`, which shows failures and "Try again". A page that sends something uses `ApiForm` with `TextField`. After a change, read the list again (ADR-6).
+- `ApiConnection` sends a refused request again after the user has signed in again. No page has to think of it. A new class for a part of the API uses `ApiConnection`, never `ApiClient`.
+- **The token never gets to the browser** (ADR-5): not into a page, an address, a script or a log. An open page cannot change the cookie, so it sends a ticket (`SignInTickets`).
+- How long a sign-in lasts is a rule of the API. The cookie lasts longer, and each page that is loaded asks the API.
+- A page is closed until it says otherwise (`Components/Pages/_Imports.razor`). `SiteTests` has the list of the open ones.
+- Pages are not drawn on the server first (`prerender: false`), because then everything would be read twice. Pages that change the cookie are answers to plain requests: `[ExcludeFromInteractiveRouting]`.
+- What a component calls after an event must be an `EventCallback`, not a `Func`. Only then does Blazor draw the parent again.
+- A color has one name in `app.css`, with a light and a dark value. `ColorTests` checks that, and that it can be read.
+- The browser refuses everything from other servers, and scripts that are not files of the UI (`AddSafetyHeaders`). So no `<script>` with code and no `onclick="..."` in a page.
+- Names of item types, fields, statuses and links are never in the code, except for the words of `derivesFrom` (REQ-28).
+- Times are shown in the time zone of the server, which is the computer of the user. When the UI runs elsewhere one day, only `Time.razor` has to change.
+- Comments say why, not what.
+
+## A change
+
+1. Find the requirement. If there is none, propose one with its criteria.
+2. Write the test, and name the criterion in it: `// AC-58`.
+3. See the new test fail once: break the code on purpose and look whether it notices.
+4. **Try it in a real browser.** Tests of components do not notice when Blazor does not draw something again, or when the browser refuses a script.
+5. When the API changes too, change it in the same step, on a branch with the same name.
+6. When a requirement is done, set it and its criteria to `status: approved` in the seed file in the repository of wreq. It counts when the author merges.
+
+## Try it without disturbing anyone
+
+Ports 5080 and 5090 belong to the author. Use others, and never stop a program that you did not start. The `CLAUDE.md` of wreq says how to start the API with a database of its own:
+
+```sh
+WreqApi__BaseUrl=http://localhost:5081 dotnet run --project src/Wreq.Web -- --urls http://localhost:5091
+```

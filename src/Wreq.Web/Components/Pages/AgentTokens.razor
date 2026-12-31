@@ -1,0 +1,133 @@
+@inject IAccountApi Api
+@inject ApiAddress Address
+
+<section>
+  <h2>Tokens for AI agents</h2>
+  <p>With a token, an agent such as Claude Code can find and read items of all projects in your name. It cannot change anything.</p>
+  <Loaded T="IReadOnlyList<AgentToken>" @ref="_tokens" Source="Api.ListTokensAsync">
+    @if (context.Count == 0)
+    {
+      <p>There are no tokens yet.</p>
+    }
+    else
+    {
+      <table class="tokens">
+        <thead>
+          <tr><th>Name</th><th>Created</th><th>Last used</th><th>Ends</th><th><span class="only-read">Actions</span></th></tr>
+        </thead>
+        <tbody>
+          @foreach (var token in context)
+          {
+            <tr @key="token.Id">
+              <td>@token.Name</td>
+              <td data-label="Created"><Time Utc="token.CreatedAtUtc" /></td>
+              <td data-label="Last used">
+                @if (token.LastUsedAtUtc is { } used)
+                {
+                  <Time Utc="used" />
+                }
+                else
+                {
+                  <text>Never</text>
+                }
+              </td>
+              <td data-label="Ends"><Time Utc="token.ExpiresAtUtc" /></td>
+              <td><button type="button" class="quiet" @onclick="() => _toWithdraw = token" aria-label="Withdraw @token.Name">Withdraw</button></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+  </Loaded>
+  <button type="button" @onclick="Open">New token</button>
+</section>
+
+@if (_isCreating)
+{
+  <Dialog Title="New token" OnClose="() => _isCreating = false">
+    <ApiForm OnSubmit="CreateAsync" SubmitText="Create the token">
+      <ChildContent>
+        <TextField Label="Name" Name="name" @bind-Value="_name" Hint="Where it will be used, such as Claude Code on my laptop." IsFirst="true" />
+        <TextField Label="Number of days it can be used" Name="days" @bind-Value="_days" Type="number" />
+      </ChildContent>
+      <Buttons>
+        <button type="button" @onclick="() => _isCreating = false">Cancel</button>
+      </Buttons>
+    </ApiForm>
+  </Dialog>
+}
+@if (_created is not null)
+{
+  <Dialog Title="@($"The token {_created.Name}")" OnClose="() => _created = null">
+    <p>Copy it now. It is shown only this once.</p>
+    <CopyText Text="@_created.Token" />
+    <p>For Claude Code, run this in the folder of your project. The agent can then use wreq in that folder, on this computer:</p>
+    <CopyText Text="@($"claude mcp add --transport http wreq {Address.Mcp} --header \"Authorization: Bearer {_created.Token}\"")" />
+    <p>It can be used until <Time Utc="_created.ExpiresAtUtc" />.</p>
+    <div class="buttons">
+      <button type="button" class="main" @onclick="() => _created = null">I have copied it</button>
+    </div>
+  </Dialog>
+}
+@if (_toWithdraw is not null)
+{
+  <Dialog Title="@($"Withdraw {_toWithdraw.Name}")" OnClose="() => _toWithdraw = null">
+    <p>The agent that uses this token cannot read anything any more. A withdrawn token cannot be used again.</p>
+    <ApiForm OnSubmit="WithdrawAsync" SubmitText="Withdraw the token" IsDangerous="true">
+      <ChildContent></ChildContent>
+      <Buttons>
+        <button type="button" @onclick="() => _toWithdraw = null">Keep it</button>
+      </Buttons>
+    </ApiForm>
+  </Dialog>
+}
+
+@code {
+  private const string SuggestedDays = "90";
+
+  private Loaded<IReadOnlyList<AgentToken>> _tokens = null!;
+  private AgentToken? _toWithdraw;
+  private NewAgentToken? _created;
+  private bool _isCreating;
+  private string _name = "";
+  private string _days = SuggestedDays;
+
+  private void Open() => (_isCreating, _name, _days) = (true, "", SuggestedDays);
+
+  private async Task CreateAsync(Submission form)
+  {
+    // The API would take its own number of days for an empty field, and the user would not notice.
+    if (!int.TryParse(_days, out var days))
+    {
+      form.Error = ApiError.About("days", "The token was not created.", "A whole number.");
+      return;
+    }
+
+    var result = await Api.CreateTokenAsync(_name, days, form.Ct);
+    if (!result.IsSuccess)
+    {
+      form.Error = result.Error;
+      return;
+    }
+
+    // Shown at once. The list can take a moment, or fail.
+    (_isCreating, _created) = (false, result.Value);
+    StateHasChanged();
+    await _tokens.ReloadAsync();
+  }
+
+  private async Task WithdrawAsync(Submission form)
+  {
+    var result = await Api.WithdrawTokenAsync(_toWithdraw!.Id, form.Ct);
+
+    // Not found: it was withdrawn in another window already.
+    if (!result.IsSuccess && result.Error.Kind != ApiErrorKind.NotFound)
+    {
+      form.Error = result.Error;
+      return;
+    }
+
+    _toWithdraw = null;
+    await _tokens.ReloadAsync();
+  }
+}

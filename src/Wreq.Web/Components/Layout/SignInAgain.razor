@@ -1,0 +1,72 @@
+@implements IDisposable
+@inject UserSession Session
+@inject ISignInApi Api
+@inject SignInTickets Tickets
+@inject IJSRuntime Js
+
+@if (Session.HasEnded)
+{
+  <p class="banner" role="status">
+    You are not signed in any more. <button type="button" @onclick="AskAsync">Sign in</button>
+  </p>
+}
+@if (Session.IsAsking)
+{
+  <Dialog Title="Sign in again" OnClose="Session.NotNow">
+    <p>Your sign-in has ended. Everything on the page stays as it is, and what you were doing goes on after this.</p>
+    <ApiForm OnSubmit="SignInAsync" SubmitText="Sign in">
+      <ChildContent>
+        <p>@_user?.Name, @_user?.Email</p>
+        <UserNameHint />
+        <TextField Label="Password" Name="password" @bind-Value="_password" Type="password" AutoComplete="current-password" IsFirst="true" />
+      </ChildContent>
+      <Buttons>
+        <button type="button" @onclick="Session.NotNow">Not now</button>
+      </Buttons>
+    </ApiForm>
+  </Dialog>
+}
+
+@code {
+  private CurrentUser? _user;
+  private string _password = "";
+
+  protected override async Task OnInitializedAsync()
+  {
+    Session.Changed += Show;
+    _user = await Session.GetUserAsync();
+  }
+
+  public void Dispose() => Session.Changed -= Show;
+
+  private void Show()
+  {
+    _password = "";
+    _ = InvokeAsync(StateHasChanged);
+  }
+
+  private async Task AskAsync() => await Session.SignInAgainAsync((await Session.GetUserAsync()).Token);
+
+  private async Task SignInAsync(Submission form)
+  {
+    var result = await Api.SignInAsync(_user!.Email, _password, form.Ct);
+    _password = "";
+    if (!result.IsSuccess)
+    {
+      form.Error = result.Error;
+      return;
+    }
+
+    // The page goes on with the new token even when the cookie is not renewed. Then the next page asks for the password.
+    var ticket = Tickets.Add(new RenewedSignIn(result.Value.Token, result.Value.User.Name, _user.Email));
+    try
+    {
+      await Js.InvokeVoidAsync("wreq.renewSignIn", form.Ct, SignInEndpoints.RenewPath, SignInEndpoints.TicketHeader, ticket);
+    }
+    catch (JSException)
+    {
+    }
+
+    Session.SignedInAgain(result.Value.Token);
+  }
+}

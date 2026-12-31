@@ -1,0 +1,91 @@
+@implements IDisposable
+
+@* A form that sends something to the API, and shows at each field what the API says about it. *@
+<form @onsubmit="SubmitAsync" novalidate>
+  <CascadingValue Value="this" IsFixed="true">
+    <CascadingValue Value="_error">
+      @ChildContent
+    </CascadingValue>
+  </CascadingValue>
+  @if (_error is not null)
+  {
+    <div class="problem" role="alert">
+      <p>@_error.Message</p>
+      @foreach (var message in WithoutField(_error))
+      {
+        <p>@message</p>
+      }
+    </div>
+  }
+  <div class="buttons">
+    <button type="submit" class="@(IsDangerous ? "danger" : "main")" disabled="@(_isBusy || IsBlocked)">@SubmitText</button>
+    @Buttons
+  </div>
+</form>
+
+@code {
+  private readonly List<TextField> _fields = [];
+  private readonly CancellationTokenSource _gone = new();
+  private ApiError? _error;
+  private bool _isBusy;
+
+  [Parameter, EditorRequired]
+  public EventCallback<Submission> OnSubmit { get; set; }
+
+  [Parameter, EditorRequired]
+  public string SubmitText { get; set; } = "";
+
+  [Parameter]
+  public bool IsDangerous { get; set; }
+
+  [Parameter]
+  public bool IsBlocked { get; set; }
+
+  [Parameter, EditorRequired]
+  public RenderFragment ChildContent { get; set; } = null!;
+
+  /// <summary>More buttons, beside the one that sends the form.</summary>
+  [Parameter]
+  public RenderFragment? Buttons { get; set; }
+
+  public void Add(TextField field) => _fields.Add(field);
+
+  public void Remove(TextField field) => _fields.Remove(field);
+
+  public void Dispose()
+  {
+    _gone.Cancel();
+    _gone.Dispose();
+  }
+
+  private async Task SubmitAsync()
+  {
+    if (_isBusy || IsBlocked)
+    {
+      return;
+    }
+
+    _isBusy = true;
+    var submission = new Submission(_gone.Token);
+    try
+    {
+      await OnSubmit.InvokeAsync(submission);
+      _error = submission.Error;
+    }
+    catch (OperationCanceledException) when (_gone.IsCancellationRequested)
+    {
+      // The form was closed while the request was on its way.
+    }
+    finally
+    {
+      _isBusy = false;
+    }
+  }
+
+  // Otherwise the user would only read that something is wrong, but not what.
+  private IEnumerable<string> WithoutField(ApiError error) =>
+    from entry in error.Fields ?? new Dictionary<string, string[]>()
+    where !_fields.Any(field => field.IsAbout(entry.Key))
+    from message in entry.Value
+    select $"{entry.Key}: {message}";
+}

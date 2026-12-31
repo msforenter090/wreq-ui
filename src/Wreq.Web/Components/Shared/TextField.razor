@@ -1,0 +1,97 @@
+@implements IDisposable
+
+<div class="field">
+  <label for="@_id">@Label</label>
+  @if (Options is null)
+  {
+    <input @ref="_input" id="@_id" type="@Type" value="@Value" @oninput="e => ChangeAsync(e)" autocomplete="@AutoComplete" autofocus="@IsFirst"
+           spellcheck="@(Type == "text" ? null : "false")" aria-invalid="@(_messages.Count > 0 ? "true" : null)" aria-describedby="@_noteId" />
+  }
+  else
+  {
+    <select id="@_id" value="@Value" @onchange="e => ChangeAsync(e)"
+            aria-invalid="@(_messages.Count > 0 ? "true" : null)" aria-describedby="@_noteId">
+      @foreach (var option in Options)
+      {
+        <option value="@option">@option</option>
+      }
+    </select>
+  }
+  <div id="@_noteId">
+    @foreach (var message in _messages)
+    {
+      <p class="message">@message</p>
+    }
+    @if (Hint is not null)
+    {
+      <p class="hint">@Hint</p>
+    }
+  </div>
+</div>
+
+@code {
+  private readonly string _id = $"field-{Guid.NewGuid():N}";
+  private string _noteId = "";
+  private ElementReference _input;
+  private IReadOnlyList<string> _messages = [];
+
+  [CascadingParameter]
+  private ApiForm Form { get; set; } = null!;
+
+  [CascadingParameter]
+  private ApiError? Error { get; set; }
+
+  [Parameter, EditorRequired]
+  public string Label { get; set; } = "";
+
+  /// <summary>The name that the API gives this field in its messages.</summary>
+  [Parameter, EditorRequired]
+  public string Name { get; set; } = "";
+
+  [Parameter]
+  public string Value { get; set; } = "";
+
+  [Parameter]
+  public EventCallback<string> ValueChanged { get; set; }
+
+  /// <summary>One of these has to be chosen.</summary>
+  [Parameter]
+  public IReadOnlyList<string>? Options { get; set; }
+
+  [Parameter]
+  public string Type { get; set; } = "text";
+
+  [Parameter]
+  public string AutoComplete { get; set; } = "off";
+
+  [Parameter]
+  public string? Hint { get; set; }
+
+  /// <summary>The cursor is here when the box with the form opens.</summary>
+  [Parameter]
+  public bool IsFirst { get; set; }
+
+  public bool IsAbout(string name) => name == Name || name.StartsWith(Name + ".", StringComparison.Ordinal);
+
+  public void Dispose() => Form.Remove(this);
+
+  protected override void OnInitialized()
+  {
+    _noteId = _id + "-note";
+    Form.Add(this);
+  }
+
+  protected override void OnParametersSet() =>
+    _messages = [.. Error?.Fields?.Where(entry => IsAbout(entry.Key)).SelectMany(entry => entry.Value) ?? []];
+
+  // The browser puts the cursor there when a box opens. But some forms appear later, because they need something from the API.
+  protected override async Task OnAfterRenderAsync(bool firstRender)
+  {
+    if (firstRender && IsFirst)
+    {
+      await _input.FocusAsync();
+    }
+  }
+
+  private Task ChangeAsync(ChangeEventArgs e) => ValueChanged.InvokeAsync(e.Value as string ?? "");
+}
