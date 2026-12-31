@@ -1,8 +1,0 @@
-<Solution>
-  <Folder Name="/src/">
-    <Project Path="src/Wreq.Web/Wreq.Web.csproj" />
-  </Folder>
-  <Folder Name="/tests/">
-    <Project Path="tests/Web/Wreq.Web.Tests.csproj" />
-  </Folder>
-</Solution>
