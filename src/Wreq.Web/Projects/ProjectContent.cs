@@ -52,6 +52,9 @@ public sealed class ProjectContent
 
     public ItemType TypeOf(Item item) => Workflow.ItemTypes.First(type => type.Name == item.Type);
 
+    /// <summary>The item no longer counts, as the workflow says it, so it can be removed (REQ-47).</summary>
+    public bool IsObsolete(Item item) => TypeOf(item).ObsoleteStatuses.Contains(item.Status);
+
     public IEnumerable<Link> LinksFrom(Item item) => _linksFrom[item.Id];
 
     public IEnumerable<Link> LinksTo(Item item) => _linksTo[item.Id];

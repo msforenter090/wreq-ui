@@ -139,7 +139,7 @@ public sealed class GraphViewTests : PageTest
         var page = OpenProject(_project, $"/projects/SHOP/3d?item={_req1}");
 
         _project.Change("REQ-1", item => item with { Status = "approved", Revision = 2 });
-        await page.Find("#statuses button:last-child").ClickAsync();
+        await page.FindAll("#statuses button").Single(status => status.TextContent == "approved").ClickAsync();
         page.WaitForAssertion(() => Assert.Contains("Status: approved", Text(page.Find(".details"))));
         Assert.Single(_script.Invocations["draw"]);
 

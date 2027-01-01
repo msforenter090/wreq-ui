@@ -108,7 +108,7 @@ public sealed class ProjectPageTests : PageTest
     {
         var page = Open(item: item);
 
-        Assert.Equal("This project has no item with the id in the address.", page.Find(".details p").TextContent);
+        Assert.Equal("This project has no item with the id in the address. It may have been removed.", page.Find(".details p").TextContent);
         Assert.Equal(2, page.FindAll(".band").Count);
 
         Click(page, "Close the details");

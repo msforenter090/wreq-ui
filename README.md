@@ -2,7 +2,7 @@
 
 The web UI of [wreq](https://github.com/msforenter090/wreq), which keeps the requirements of software projects under control. It is a program of its own and uses only the API of wreq.
 
-**State:** being built. Signing in, the account with the tokens for AI agents, and the list of projects work. The items of a project can be seen as a map, a list or a tree in 3D, searched and read. Items can be created and edited, linked with each other, and get another status. All versions of an item can be read and compared, and suspect links can be reviewed. Items cannot be removed yet. What the UI has to do is in the repository of wreq, in [`examples/wreq-ui`](https://github.com/msforenter090/wreq/tree/main-v2/examples/wreq-ui).
+**State:** being built. Signing in, the account with the tokens for AI agents, and the list of projects work. The items of a project can be seen as a map, a list or a tree in 3D, searched and read. Items can be created and edited, linked with each other, and get another status. All versions of an item can be read and compared, suspect links can be reviewed, and obsolete items can be removed. What the UI has to do is in the repository of wreq, in [`examples/wreq-ui`](https://github.com/msforenter090/wreq/tree/main-v2/examples/wreq-ui).
 
 ## This branch
 
@@ -46,6 +46,8 @@ The UI is then at http://localhost:5090. Sign in with the email address and the 
 The search box is in every view, and what is shown is in the address. So an address can be a bookmark, or be sent to somebody.
 
 **New item** is in every view too, and **Edit** in the details of an item. There are also buttons such as **Add acceptance criterion**, which store the new item together with its link. The form opens beside the view, or in full width with a preview of the text beside it. Which fields it has follows from the workflow. When somebody else has changed the item in the meantime, nothing is overwritten, and the form shows both texts.
+
+To remove an item, set its status to *obsolete* first, or to another one that the workflow calls obsolete. Then its details have the button **Remove**. Its links go with it, and it cannot be brought back. An item that another one needs has to stay, and the page says which one that is.
 
 A new project needs a workflow. Load one with the command `seed-workflow` of wreq.
 

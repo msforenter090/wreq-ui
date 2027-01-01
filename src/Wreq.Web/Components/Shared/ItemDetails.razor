@@ -14,7 +14,7 @@
   </div>
   @if (Item is null)
   {
-    <p>This project has no item with the id in the address.</p>
+    <p>This project has no item with the id in the address. It may have been removed.</p>
   }
   else
   {
@@ -33,6 +33,10 @@
       {
         <a class="button" href="@(Address with { View = ProjectView.Read })">Read</a>
       }
+      @if (Content.IsObsolete(Item))
+      {
+        <button type="button" @onclick="() => _isRemoving = true">Remove</button>
+      }
     </div>
     <ItemFields Type="Content.TypeOf(Item)" Values="Item.Fields" WithTexts="!IsReading" />
     @foreach (var (words, links) in Links(Item))
@@ -43,7 +47,7 @@
         {
           <li @key="link.Id">
             <a href="@Address.To(other)"><code>@other.Number</code> @other.Title</a>
-            <button type="button" class="quiet square remove" aria-label="Remove the link to @other.Number" @onclick="() => _toRemove = link"></button>
+            <button type="button" class="quiet square remove" aria-label="Remove the link to @other.Number" @onclick="() => _linkToRemove = link"></button>
             @if (link.Suspect)
             {
               <span class="suspect">
@@ -78,14 +82,20 @@
 {
   <AddLink @key="Item.Id" Content="Content" Item="Item" OnClose="CloseBoxes" OnAdded="ChangedAsync" />
 }
-@if (_toRemove is not null)
+@if (_linkToRemove is not null)
 {
-  <RemoveLink Content="Content" Link="_toRemove" OnClose="CloseBoxes" OnRemoved="ChangedAsync" />
+  <RemoveLink Content="Content" Link="_linkToRemove" OnClose="CloseBoxes" OnRemoved="ChangedAsync" />
+}
+@if (_isRemoving && Item is not null)
+{
+  <RemoveItem Content="Content" Item="Item" OnClose="CloseBoxes" OnChanged="OnChanged" OnRemoved="RemovedAsync" />
 }
 
 @code {
   private bool _isLinking;
-  private Link? _toRemove;
+  private bool _isRemoving;
+  private Link? _linkToRemove;
+  private Guid? _shown;
 
   [Parameter, EditorRequired]
   public ProjectContent Content { get; set; } = null!;
@@ -101,6 +111,10 @@
   [Parameter, EditorRequired]
   public EventCallback OnChanged { get; set; }
 
+  /// <summary>The item was removed, so there is nothing more to show about it.</summary>
+  [Parameter, EditorRequired]
+  public EventCallback OnRemoved { get; set; }
+
   [Parameter, EditorRequired]
   public EventCallback OnEdit { get; set; }
 
@@ -111,6 +125,16 @@
   // The texts are then beside the details already.
   private bool IsReading => Address.View == ProjectView.Read;
 
+  // The back button can select another item while a box is open. What the box asks is not about that one.
+  protected override void OnParametersSet()
+  {
+    if (_shown != Item?.Id)
+    {
+      CloseBoxes();
+      _shown = Item?.Id;
+    }
+  }
+
   private void Close() => Navigation.NavigateTo((Address with { Item = null }).ToString());
 
   private IEnumerable<(string Words, IEnumerable<(Item Other, Link Link)> Links)> Links(Item item) =>
@@ -119,11 +143,17 @@
     where links.Count > 0
     select (relation.Name, links.Select(link => (Content[relation.IsFrom ? link.To.Id : link.From.Id], link)));
 
-  private void CloseBoxes() => (_isLinking, _toRemove) = (false, null);
+  private void CloseBoxes() => (_isLinking, _isRemoving, _linkToRemove) = (false, false, null);
 
   private Task ChangedAsync()
   {
     CloseBoxes();
     return OnChanged.InvokeAsync();
+  }
+
+  private Task RemovedAsync()
+  {
+    CloseBoxes();
+    return OnRemoved.InvokeAsync();
   }
 }

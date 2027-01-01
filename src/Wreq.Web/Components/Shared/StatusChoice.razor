@@ -43,8 +43,8 @@
     {
       _error = (await Items.ChangeStatusAsync(Content.Project.Key, Item.Id, Item.Revision, status, CancellationToken.None)).Error;
 
-      // Also when it was refused: then the page does not show what is stored.
-      if (_error?.Kind is null or ApiErrorKind.Refused)
+      // Also when it was refused, or the item was removed: then the page does not show what is stored.
+      if (_error?.Kind is null or ApiErrorKind.Refused or ApiErrorKind.NotFound)
       {
         await OnChanged.InvokeAsync();
       }

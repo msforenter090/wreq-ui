@@ -8,9 +8,17 @@
     <ul>
       @foreach (var (at, target) in Targets.Index())
       {
+        var item = Content.Find(target);
         <li @key="target">
-          <code>@Content[target].Number</code> @Content[target].Title
-          <button type="button" class="quiet square remove" aria-label="Remove the link to @Content[target].Number" @onclick="() => OnRemove.InvokeAsync(target)"></button>
+          @if (item is null)
+          {
+            <em>An item that was removed in the meantime</em>
+          }
+          else
+          {
+            <code>@item.Number</code> @item.Title
+          }
+          <button type="button" class="quiet square remove" aria-label="Remove the link to @(item?.Number ?? "the removed item")" @onclick="() => OnRemove.InvokeAsync(target)"></button>
           @foreach (var message in MessagesAt(at))
           {
             <p class="message">@message</p>

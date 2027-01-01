@@ -11,8 +11,15 @@ public sealed record Workflow(IReadOnlyList<ItemType> ItemTypes, IReadOnlyList<L
 /// <param name="Prefix">What the numbers of its items start with, such as <c>REQ</c>.</param>
 /// <param name="Statuses">Every status that its items can have.</param>
 /// <param name="InitialStatus">The one that each version of an item starts with.</param>
+/// <param name="ObsoleteStatuses">Those that say that an item no longer counts, so it can be removed.</param>
 public sealed record ItemType(
-    string Name, string Kind, string Prefix, IReadOnlyList<Field> Fields, IReadOnlyList<string> Statuses, string InitialStatus)
+    string Name,
+    string Kind,
+    string Prefix,
+    IReadOnlyList<Field> Fields,
+    IReadOnlyList<string> Statuses,
+    string InitialStatus,
+    IReadOnlyList<string> ObsoleteStatuses)
 {
     /// <summary>Its items are mostly one long text.</summary>
     public bool IsDocument => Kind == "document";

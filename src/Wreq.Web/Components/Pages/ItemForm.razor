@@ -164,6 +164,12 @@
     }
 
     var result = await Items.UpdateAsync(project, stored.Id, stored.Revision, Draft.Path, Draft.Values(), CancellationToken.None);
+    if (result.Error?.Kind == ApiErrorKind.NotFound)
+    {
+      form.Error = result.Error with { Message = "This item was removed elsewhere in the meantime, so nothing was stored. What you have typed is still here." };
+      return;
+    }
+
     if (result.Error?.IsChangedElsewhere != true)
     {
       await FinishAsync(form, result, stored.Id);

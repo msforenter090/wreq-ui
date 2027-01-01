@@ -121,7 +121,7 @@ public sealed class ApiConnectionTests
             .Answer(HttpStatusCode.OK, """
                 {
                   "name": "wreq", "version": 1,
-                  "itemTypes": [{ "name": "requirement", "kind": "item", "prefix": "REQ", "fields": [{ "name": "text", "type": "markdown", "required": true, "values": [], "min": null, "max": null }, { "name": "size", "type": "integer", "required": false, "values": [], "min": 0, "max": 9 }, { "name": "kind", "type": "enum", "required": false, "values": ["a", "b"], "min": null, "max": null }], "statuses": ["draft"], "initialStatus": "draft" }],
+                  "itemTypes": [{ "name": "requirement", "kind": "item", "prefix": "REQ", "fields": [{ "name": "text", "type": "markdown", "required": true, "values": [], "min": null, "max": null }, { "name": "size", "type": "integer", "required": false, "values": [], "min": 0, "max": 9 }, { "name": "kind", "type": "enum", "required": false, "values": ["a", "b"], "min": null, "max": null }], "statuses": ["draft"], "initialStatus": "draft", "obsoleteStatuses": ["dropped"] }],
                   "linkTypes": [{ "name": "verifies", "from": "criterion", "to": "requirement", "suspectOnChange": true, "required": true }]
                 }
                 """)
@@ -130,6 +130,7 @@ public sealed class ApiConnectionTests
             .Answer(HttpStatusCode.OK, $$"""{ "id": "{{id}}" }""")
             .Answer(HttpStatusCode.Created, $$"""{ "id": "{{other}}", "number": "AC-1", "type": "criterion", "path": "~/a", "version": 1, "versionOpen": true, "revision": 1, "status": "draft", "fields": { "title": "Paid" }, "updatedAtUtc": "2027-01-01T08:30:00Z" }""")
             .Answer(HttpStatusCode.OK, $$"""{ "id": "{{id}}" }""")
+            .Answer(HttpStatusCode.NoContent)
             .Answer(HttpStatusCode.Created, $$"""{ "id": "{{id}}", "type": "verifies", "from": { "id": "{{other}}", "version": 1 }, "to": { "id": "{{id}}", "version": 2 }, "suspect": false, "reviewedVersion": 2 }""")
             .Answer(HttpStatusCode.NoContent)
             .Answer(HttpStatusCode.OK, $$"""{ "id": "{{id}}", "type": "verifies", "suspect": false, "reviewedVersion": 3 }""")
@@ -152,6 +153,7 @@ public sealed class ApiConnectionTests
         var workflow = (await _projects.GetWorkflowAsync("a b", Ct)).Value;
         var type = Assert.Single(workflow.ItemTypes);
         Assert.Equal(("requirement", "item", "REQ", "draft", "draft"), (type.Name, type.Kind, type.Prefix, Assert.Single(type.Statuses), type.InitialStatus));
+        Assert.Equal(["dropped"], type.ObsoleteStatuses);
         Assert.Equal(["text", "size", "kind"], type.Fields.Select(field => field.Name));
         Assert.Equal((true, 0L, 9L), (type.Fields[0].Required, type.Fields[1].Min, type.Fields[1].Max));
         Assert.Equal(["a", "b"], type.Fields[2].Values);
@@ -167,6 +169,7 @@ public sealed class ApiConnectionTests
             "a b", "criterion", "~/a", new Dictionary<string, object> { ["title"] = "Paid \u00fc" }, new Dictionary<string, IReadOnlyList<Guid>> { ["verifies"] = [id] }, Ct);
         Assert.Equal(other, created.Value.Id);
         Assert.True((await items.UpdateAsync("a b", id, 5, "~/b", new Dictionary<string, object> { ["title"] = "Pay", ["estimate"] = 4L, ["kind"] = "x" }, Ct)).IsSuccess);
+        Assert.True((await items.RemoveAsync("a b", id, 6, Ct)).IsSuccess);
         Assert.True((await links.CreateAsync("a b", "verifies", other, id, Ct)).IsSuccess);
         Assert.True((await links.RemoveAsync("a b", id, Ct)).IsSuccess);
         Assert.True((await links.ReviewAsync("a b", id, 3, Ct)).IsSuccess);
@@ -195,6 +198,7 @@ public sealed class ApiConnectionTests
                 $$"""PUT v1/projects/a%20b/items/{{id}}/status Bearer old-token {"revision":5,"status":"approved"}""",
                 $$$"""POST v1/projects/a%20b/items Bearer old-token {"type":"criterion","path":"~/a","fields":{"title":"Paid \u00FC"},"links":{"verifies":["{{{id}}}"]}}""",
                 $$$"""PUT v1/projects/a%20b/items/{{{id}}} Bearer old-token {"revision":5,"path":"~/b","fields":{"title":"Pay","estimate":4,"kind":"x"}}""",
+                $"DELETE v1/projects/a%20b/items/{id}?revision=6 Bearer old-token",
                 $$"""POST v1/projects/a%20b/links Bearer old-token {"type":"verifies","from":"{{other}}","to":"{{id}}"}""",
                 $"DELETE v1/projects/a%20b/links/{id} Bearer old-token",
                 $$"""PUT v1/projects/a%20b/links/{{id}}/review Bearer old-token {"version":3}""",

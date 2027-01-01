@@ -40,7 +40,7 @@ public sealed class SmallProject
     public SmallProject(Workflow? workflow = null) => _workflow = workflow ?? Usual;
 
     public static ItemType Type(string name, string prefix, params Field[] fields) =>
-        new(name, "item", prefix, [new("title", "string", Required: true, [], null, null), .. fields], ["draft", "in-review", "approved"], "draft");
+        new(name, "item", prefix, [new("title", "string", Required: true, [], null, null), .. fields], ["draft", "in-review", "approved", "dropped"], "draft", ["dropped"]);
 
     public static Field Markdown(string name) => new(name, "markdown", Required: false, [], null, null);
 

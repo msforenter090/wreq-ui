@@ -56,6 +56,10 @@ public interface IItemApi
 
     /// <param name="revision">The one that the user has seen. When the item was changed since then, nothing is stored.</param>
     Task<ApiResult> ChangeStatusAsync(string project, Guid item, int revision, string status, CancellationToken ct);
+
+    /// <summary>Removes an obsolete item, and its links with it.</summary>
+    /// <param name="revision">The one that the user has seen. When the item was changed since then, it stays.</param>
+    Task<ApiResult> RemoveAsync(string project, Guid item, int revision, CancellationToken ct);
 }
 
 public sealed class ItemApi(ApiConnection api) : IItemApi
@@ -78,4 +82,7 @@ public sealed class ItemApi(ApiConnection api) : IItemApi
 
     public Task<ApiResult> ChangeStatusAsync(string project, Guid item, int revision, string status, CancellationToken ct) =>
         api.PutAsync($"{ProjectApi.PathOf(project)}/items/{item}/status", new { revision, status }, ct);
+
+    public Task<ApiResult> RemoveAsync(string project, Guid item, int revision, CancellationToken ct) =>
+        api.DeleteAsync($"{ProjectApi.PathOf(project)}/items/{item}?revision={revision}", ct);
 }

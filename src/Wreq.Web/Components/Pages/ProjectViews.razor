@@ -53,7 +53,8 @@
   }
   else if (Address.Item is not null)
   {
-    <ItemDetails Content="Content" Item="Selected" Address="Address" OnChanged="OnChanged" OnEdit="() => Open(ItemDraft.Of(Selected!, Content.TypeOf(Selected!)))"
+    <ItemDetails Content="Content" Item="Selected" Address="Address" OnChanged="OnChanged" OnRemoved="LeaveRemovedAsync"
+                 OnEdit="() => Open(ItemDraft.Of(Selected!, Content.TypeOf(Selected!)))"
                  OnAdd="link => Open(ItemDraft.New(TypeOf(link.From), Selected!.Path, link, Selected!.Id))" />
   }
 </div>
@@ -145,6 +146,14 @@
         Select(item);
       }
     }
+  }
+
+  // The address comes first. Otherwise the details would say for a moment that there is no such item. The back button does not lead
+  // to it either.
+  private async Task LeaveRemovedAsync()
+  {
+    Navigation.NavigateTo((Address with { Item = null, Link = null, View = _before }).ToString(), replace: true);
+    await OnChanged.InvokeAsync();
   }
 
   private void Select(Guid item) => Navigation.NavigateTo(Address.To(item).ToString());

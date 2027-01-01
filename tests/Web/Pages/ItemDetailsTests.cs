@@ -64,7 +64,7 @@ public sealed class ItemDetailsTests : PageTest
         var answer = new TaskCompletionSource<ApiResult>();
         Items.ChangeStatusAsync("SHOP", _req1, 7, "approved", Arg.Any<CancellationToken>()).Returns(answer.Task);
         var page = Open();
-        Assert.Equal(["draft", "in-review", "approved"], Texts(page, "#statuses button"));
+        Assert.Equal(["draft", "in-review", "approved", "dropped"], Texts(page, "#statuses button"));
         Assert.Equal("draft", page.Find("#statuses [aria-current=true]").TextContent);
 
         Click(page, "approved");
@@ -123,6 +123,20 @@ public sealed class ItemDetailsTests : PageTest
         // The message is about this item, and not about the next one.
         Go($"/projects/SHOP?item={_req2}");
         Assert.Empty(page.FindAll("[role=alert]"));
+    }
+
+    [Fact]
+    public async Task The_status_of_an_item_that_was_removed_elsewhere_shows_that_it_is_gone()
+    {
+        Items.ChangeStatusAsync("SHOP", _req2, 1, "approved", Arg.Any<CancellationToken>())
+            .Returns(new ApiError(ApiErrorKind.NotFound, "There is no item.", "item.notFound"));
+        var page = OpenProject(_project, $"/projects/SHOP?item={_req2}");
+        Reader.ReadAsync("SHOP", Arg.Any<CancellationToken>()).Returns(_ => new SmallProject().With("~/a", "REQ-1").Read());
+
+        Click(page, "approved");
+
+        Assert.Equal("This project has no item with the id in the address. It may have been removed.", page.Find(".details p").TextContent);
+        await Reader.Received(2).ReadAsync("SHOP", Arg.Any<CancellationToken>());
     }
 
     [Fact]
