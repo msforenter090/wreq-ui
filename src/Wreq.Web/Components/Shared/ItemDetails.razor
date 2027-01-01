@@ -27,13 +27,17 @@
       }
     </p>
     <div class="actions">
-      <StatusChoice @key="Item.Id" Content="Content" Item="Item" OnChanged="OnChanged" />
-      <button type="button" @onclick="OnEdit">Edit</button>
-      @if (!IsReading && Content.TextsOf(Item).Any())
-      {
-        <a class="button" href="@(Address with { View = ProjectView.Read })">Read</a>
-      }
-      @if (Content.IsObsolete(Item))
+      <StatusSteps @key="Item.Id" Content="Content" Item="Item" OnChanged="OnChanged">
+        @if (Item.Status is ItemStatus.Draft or ItemStatus.Approved)
+        {
+          <button type="button" @onclick="OnEdit">@(Item.Status == ItemStatus.Draft ? "Edit" : "Change path")</button>
+        }
+        @if (!IsReading && Content.TextsOf(Item).Any())
+        {
+          <a class="button" href="@(Address with { View = ProjectView.Read })">Read</a>
+        }
+      </StatusSteps>
+      @if (Item.Status == ItemStatus.Obsolete)
       {
         <button type="button" @onclick="() => _isRemoving = true">Remove</button>
       }
@@ -88,7 +92,7 @@
 }
 @if (_isRemoving && Item is not null)
 {
-  <RemoveItem Content="Content" Item="Item" OnClose="CloseBoxes" OnChanged="OnChanged" OnRemoved="RemovedAsync" />
+  <RemoveItem Content="Content" Item="Item" OnClose="CloseBoxes" OnRemoved="RemovedAsync" />
 }
 
 @code {
@@ -115,6 +119,7 @@
   [Parameter, EditorRequired]
   public EventCallback OnRemoved { get; set; }
 
+  /// <summary>The user wants to edit a draft, or to move an approved item to another path.</summary>
   [Parameter, EditorRequired]
   public EventCallback OnEdit { get; set; }
 

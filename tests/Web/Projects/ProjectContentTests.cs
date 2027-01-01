@@ -25,7 +25,7 @@ public sealed class ProjectContentTests
     [InlineData("b>a a>b", "No b type")]
     public void Every_type_that_can_link_to_the_item_is_named_once(string links, string? missing)
     {
-        var workflow = new Workflow(
+        var workflow = SmallProject.WorkflowOf(
             [SmallProject.Type("a", "A"), SmallProject.Type("bType", "B"), SmallProject.Type("cType", "C"), SmallProject.Type("dType", "D")],
             [.. links.Split(' ').Index().Select(link => new LinkType($"link{link.Index}", NameOf(link.Item[0]), NameOf(link.Item[2]), SuspectOnChange: true, Required: false))]);
         var content = new SmallProject(workflow).With("~", "A-1").Read();

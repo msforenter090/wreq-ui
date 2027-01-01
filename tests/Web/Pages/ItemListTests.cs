@@ -1,7 +1,6 @@
 using Bunit;
 using Microsoft.AspNetCore.Components.Routing;
 using NSubstitute;
-using Wreq.Web.Api;
 
 namespace Wreq.Web.Tests.Pages;
 
@@ -151,7 +150,7 @@ public sealed class ItemListTests : PageTest
     [Fact]
     public void The_list_works_for_any_workflow()
     {
-        var workflow = new Workflow(
+        var workflow = SmallProject.WorkflowOf(
             [SmallProject.Type("risk", "R"), SmallProject.Type("safetyMeasure", "M")], [new("reduces", "safetyMeasure", "risk", SuspectOnChange: true, Required: true)]);
         var page = OpenProject(new SmallProject(workflow).With("~", "R-1", "R-2", "M-1").Link("reduces", "M-1", "R-1"), "/projects/SHOP/items");
 

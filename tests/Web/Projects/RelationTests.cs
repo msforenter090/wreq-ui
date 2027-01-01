@@ -23,7 +23,7 @@ public sealed class RelationTests
     [InlineData("a>a", "a type (link0)")]
     public void A_new_item_has_the_name_of_its_type_if_that_is_clear(string links, string name)
     {
-        var workflow = new Workflow(
+        var workflow = SmallProject.WorkflowOf(
             [], [.. links.Split(' ').Index().Select(link => new LinkType($"link{link.Index}", link.Item[0] + "Type", link.Item[2] + "Type", true, false))]);
 
         Assert.Equal(name, Relation.NameOfNew(workflow.LinkTypes[0], workflow));

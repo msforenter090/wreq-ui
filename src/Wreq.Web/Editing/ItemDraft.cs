@@ -1,6 +1,5 @@
 using System.Globalization;
 using Wreq.Web.Api;
-using Wreq.Web.Projects;
 
 namespace Wreq.Web.Editing;
 
@@ -31,6 +30,9 @@ public sealed class ItemDraft
 
     public string Path { get; set; }
 
+    /// <summary>The fields of an approved item stay as they are, but it can still be moved.</summary>
+    public bool IsOnlyPath { get; private init; }
+
     /// <summary>Where the item was moved to elsewhere, when the user has moved it too.</summary>
     public string? StoredPathInstead { get; private set; }
 
@@ -52,7 +54,8 @@ public sealed class ItemDraft
     /// <summary>A new item that links to another one from the beginning (REQ-24).</summary>
     public static ItemDraft New(ItemType type, string path, LinkType link, Guid target) => new(type, path, null, (link.Name, target));
 
-    public static ItemDraft Of(Item item, ItemType type) => new(type, item.Path, item);
+    public static ItemDraft Of(Item item, ItemType type) =>
+        new(type, item.Path, item) { IsOnlyPath = item.Status == ItemStatus.Approved };
 
     /// <summary>What was changed elsewhere, when the user has changed the same field. Null when there is nothing to decide.</summary>
     public string? StoredInstead(string field) => _storedInstead.GetValueOrDefault(field);
@@ -110,24 +113,20 @@ public sealed class ItemDraft
         .Where(link => link.From == Type.Name && LinksOf(link).Count > 0)
         .ToDictionary(link => link.Name, LinksOf);
 
-    /// <summary>What saving causes (REQ-21). Null when it only overwrites a version that nobody has relied on yet.</summary>
-    public string? Consequence(ProjectContent content)
+    /// <summary>
+    /// Why the API would not store this any more, because somebody has changed the status while it was edited here. Null when it
+    /// can be saved.
+    /// </summary>
+    public string? Obstacle => Stored?.Status switch
     {
-        if (Stored is null or { VersionOpen: true })
-        {
-            return null;
-        }
+        ItemStatus.Obsolete => "This item is obsolete now, so what you have typed cannot be saved any more. You can still copy it.",
+        ItemStatus.InReview => NoDraft,
+        ItemStatus.Approved when !IsOnlyPath => NoDraft,
+        _ => null,
+    };
 
-        var again = Stored.Status == Type.InitialStatus ? " again" : "";
-        var flags = content.CountLinksToFlag(Stored) switch
-        {
-            0 => "",
-            1 => " and flags 1 link to it as suspect",
-            var count => $" and flags {count} links to it as suspect",
-        };
-        return $"This item is {Stored.Status}{again}. Changing its fields creates version {Stored.Version + 1} as {Type.InitialStatus}{flags}. "
-            + "Changing only the path does not.";
-    }
+    private string NoDraft =>
+        $"This item is {Stored!.Status} now, so what you have typed can only be saved when it is a draft again. You can still copy it.";
 
     // What the user was shown stays shown until it is saved, also when the item was changed once more in another field.
     private static (string Text, string? Instead) Compare(string before, string typed, string stored, string? shown) =>

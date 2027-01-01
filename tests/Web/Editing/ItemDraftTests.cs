@@ -123,31 +123,27 @@ public sealed class ItemDraftTests
         Assert.Equal((null, null), (draft.StoredInstead("text"), draft.StoredPathInstead));
     }
 
-    // REQ-21 and its examples
+    // AC-84
     [Theory]
-    [InlineData("draft", true, 1, null)]
-    [InlineData("approved", false, 0, "This item is approved. Changing its fields creates version 3 as draft. Changing only the path does not.")]
-    [InlineData("approved", false, 1, "This item is approved. Changing its fields creates version 3 as draft and flags 1 link to it as suspect. Changing only the path does not.")]
-    [InlineData("in-review", false, 2, "This item is in-review. Changing its fields creates version 3 as draft and flags 2 links to it as suspect. Changing only the path does not.")]
-    [InlineData("draft", false, 0, "This item is draft again. Changing its fields creates version 3 as draft. Changing only the path does not.")]
-    public void What_saving_causes_is_said_before(string status, bool isOpen, int links, string? consequence)
+    [InlineData("draft", "draft", null)]
+    [InlineData("draft", "in-review", "This item is in-review now, so what you have typed can only be saved when it is a draft again. You can still copy it.")]
+    [InlineData("draft", "approved", "This item is approved now, so what you have typed can only be saved when it is a draft again. You can still copy it.")]
+    [InlineData("draft", "obsolete", "This item is obsolete now, so what you have typed cannot be saved any more. You can still copy it.")]
+    [InlineData("approved", "approved", null)]
+    [InlineData("approved", "draft", null)]
+    [InlineData("approved", "in-review", "This item is in-review now, so what you have typed can only be saved when it is a draft again. You can still copy it.")]
+    public void What_cannot_be_saved_any_more_is_said(string before, string now, string? obstacle)
     {
-        var workflow = SmallProject.Usual with { LinkTypes = [.. SmallProject.Usual.LinkTypes, new("mentions", "screen", "requirement", SuspectOnChange: false, Required: false)] };
-        var project = new SmallProject(workflow).With("~", "REQ-1", "AC-1", "AC-2", "AC-3", "SCR-1")
-            .Change("REQ-1", item => item with { Status = status, Version = 2, VersionOpen = isOpen })
-            .Link("verifies", "AC-3", "REQ-1", suspect: true).Link("mentions", "SCR-1", "REQ-1");
-        for (var i = 1; i <= links; i++)
-        {
-            project.Link("verifies", $"AC-{i}", "REQ-1");
-        }
+        var item = Stored(("title", "Old")) with { Status = before };
+        var draft = ItemDraft.Of(item, _requirement);
 
-        var content = project.Read();
+        draft.GoOnFrom(item with { Status = now, Revision = 2 });
 
-        Assert.Equal(consequence, ItemDraft.Of(content.Items[0], _requirement).Consequence(content));
-        Assert.Null(ItemDraft.New(_requirement, "~").Consequence(content));
+        Assert.Equal((obstacle, before == "approved"), (draft.Obstacle, draft.IsOnlyPath));
+        Assert.Null(ItemDraft.New(_requirement, "~").Obstacle);
     }
 
     private static Item Stored(params (string Name, string Text)[] fields) =>
-        new(SmallProject.IdOf("REQ-1"), "REQ-1", "requirement", "~/a", 1, true, 1, "draft",
+        new(SmallProject.IdOf("REQ-1"), "REQ-1", "requirement", "~/a", 1, 1, "draft",
             fields.Where(field => field.Text != "").ToDictionary(field => field.Name, field => JsonSerializer.SerializeToElement(field.Text)), DateTime.UnixEpoch);
 }

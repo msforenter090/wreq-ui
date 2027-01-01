@@ -11,7 +11,7 @@ namespace Wreq.Web.Tests;
 /// </summary>
 public sealed class SmallProject
 {
-    public static readonly Workflow Usual = new(
+    public static readonly Workflow Usual = WorkflowOf(
         [
             Type(
                 "requirement",
@@ -39,8 +39,21 @@ public sealed class SmallProject
 
     public SmallProject(Workflow? workflow = null) => _workflow = workflow ?? Usual;
 
+    public static Workflow WorkflowOf(IReadOnlyList<ItemType> itemTypes, IReadOnlyList<LinkType> linkTypes) => new(
+        [
+            new("draft", "in-review"),
+            new("draft", "approved"),
+            new("draft", "obsolete"),
+            new("in-review", "draft"),
+            new("in-review", "approved"),
+            new("approved", "draft"),
+            new("approved", "obsolete"),
+        ],
+        itemTypes,
+        linkTypes);
+
     public static ItemType Type(string name, string prefix, params Field[] fields) =>
-        new(name, "item", prefix, [new("title", "string", Required: true, [], null, null), .. fields], ["draft", "in-review", "approved", "dropped"], "draft", ["dropped"]);
+        new(name, "item", prefix, [new("title", "string", Required: true, [], null, null), .. fields]);
 
     public static Field Markdown(string name) => new(name, "markdown", Required: false, [], null, null);
 
@@ -50,7 +63,7 @@ public sealed class SmallProject
         {
             var type = _workflow.ItemTypes.Single(type => type.Prefix == number.Split('-')[0]).Name;
             var fields = new Dictionary<string, JsonElement> { ["title"] = JsonSerializer.SerializeToElement($"Title of {number}") };
-            _items.Add(new Item(IdOf(number), number, type, path, 1, true, 1, "draft", fields, new DateTime(2027, 1, 1, 8, 30, 0, DateTimeKind.Utc)));
+            _items.Add(new Item(IdOf(number), number, type, path, 1, 1, "draft", fields, new DateTime(2027, 1, 1, 8, 30, 0, DateTimeKind.Utc)));
         }
 
         return this;

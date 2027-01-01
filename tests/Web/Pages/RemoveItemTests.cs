@@ -16,7 +16,7 @@ public sealed class RemoveItemTests : PageTest
 
     private readonly SmallProject _project = new SmallProject().With("~", "REQ-1", "REQ-2", "REQ-3", "AC-1", "AC-2")
         .Link("derivesFrom", "REQ-1", "REQ-3").Link("verifies", "AC-1", "REQ-1")
-        .Change("REQ-1", item => item with { Status = "dropped", Revision = 7 });
+        .Change("REQ-1", item => item with { Status = "obsolete", Revision = 7 });
 
     private readonly SmallProject _without = new SmallProject().With("~", "REQ-2", "REQ-3", "AC-1", "AC-2");
 
@@ -72,7 +72,7 @@ public sealed class RemoveItemTests : PageTest
     [InlineData("AC-1", "Its link goes with it. The item at the other end stays.")]
     public void What_goes_with_an_item_is_said_before(string number, string expected)
     {
-        _project.Change(number, item => item with { Status = "dropped" });
+        _project.Change(number, item => item with { Status = "obsolete" });
         var page = Open(SmallProject.IdOf(number));
 
         Click(page, "Remove");
@@ -108,29 +108,6 @@ public sealed class RemoveItemTests : PageTest
     }
 
     // AC-80
-    [Theory]
-    [InlineData("item.staleRevision")]
-    [InlineData("item.concurrentUpdate")]
-    public async Task An_item_that_was_changed_elsewhere_has_to_be_looked_at_again(string code)
-    {
-        Items.RemoveAsync(default!, default, default, default).ReturnsForAnyArgs((ApiResult)new ApiError(ApiErrorKind.Refused, "Revision 8.", code));
-        var page = Open(_req1);
-        Click(page, "Remove");
-        _project.Change("REQ-1", item => item with { Status = "draft", Revision = 8 });
-
-        await page.Find("dialog form").SubmitAsync();
-
-        Assert.Equal("Not removed: the item was changed elsewhere in the meantime.", Text(page.Find("dialog [role=alert]")));
-        Assert.True(page.Find("dialog .danger").HasAttribute("disabled"));
-        await page.Find("dialog form").SubmitAsync();
-        await Items.ReceivedWithAnyArgs(1).RemoveAsync(default!, default, default, default);
-
-        Click(page, "Look at it again");
-        Assert.Empty(page.FindAll("dialog"));
-        Assert.Equal("Status: draft ▾", page.Find(".state").TextContent);
-        Assert.DoesNotContain("Remove", Texts(page, ".details .actions button"));
-    }
-
     [Fact]
     public async Task An_item_that_somebody_else_has_removed_is_gone_too()
     {
@@ -184,7 +161,7 @@ public sealed class RemoveItemTests : PageTest
     [InlineData("Link an existing item")]
     public async Task A_box_is_only_about_the_item_it_was_opened_for(string button)
     {
-        _project.Change("REQ-2", item => item with { Status = "dropped" });
+        _project.Change("REQ-2", item => item with { Status = "obsolete" });
         var page = Open(_req1);
         Click(page, button);
         Assert.Single(page.FindAll("dialog"));
@@ -202,6 +179,7 @@ public sealed class RemoveItemTests : PageTest
     {
         Items.UpdateAsync(default!, default, default, default!, default!, default)
             .ReturnsForAnyArgs((ApiResult)new ApiError(ApiErrorKind.NotFound, "There is no item.", "item.notFound"));
+        _project.Change("REQ-1", item => item with { Status = "draft" });
         var page = Open(_req1);
         Click(page, "Edit");
         Type(page, "Title", "Typed");

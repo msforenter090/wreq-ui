@@ -4,12 +4,12 @@
 @* Creates or edits an item. The fields follow from the workflow (REQ-18), and the API says what is wrong with them (REQ-20). *@
 <aside class="item-form @(IsWide ? "wide" : null)" aria-label="Item form">
   <header>
-    <h2>@(Draft.Stored is null ? $"New {Words.Within(Draft.Type.Name)}" : $"Edit {Draft.Stored.Number}")</h2>
+    <h2>@(Draft.Stored is null ? $"New {Words.Within(Draft.Type.Name)}" : $"{(Draft.IsOnlyPath ? "Change the path of" : "Edit")} {Draft.Stored.Number}")</h2>
     <button type="button" class="quiet" @onclick="() => OnWide.InvokeAsync(!IsWide)">@(IsWide ? "Show the view beside it" : "Full width")</button>
   </header>
-  @if (Draft.Consequence(Content) is { } consequence)
+  @if (Draft.Obstacle is { } obstacle)
   {
-    <p class="notice">@consequence</p>
+    <p class="notice">@obstacle</p>
   }
   <ApiForm @key="_round" OnSubmit="SaveAsync" SubmitText="@(_isOvertaken ? "Save mine over it" : "Save")">
     <ChildContent>
@@ -21,7 +21,7 @@
         }
         <TextField Label="Path" Name="path" Value="@Draft.Path" ValueChanged="path => Draft.Path = path" StoredInstead="@Draft.StoredPathInstead"
                    Suggestions="_paths" IsRequired="true" />
-        @foreach (var field in Draft.Type.Fields)
+        @foreach (var field in Draft.IsOnlyPath ? [] : Draft.Type.Fields)
         {
           @if (field.IsMarkdown)
           {
@@ -173,6 +173,11 @@
     if (result.Error?.IsChangedElsewhere != true)
     {
       await FinishAsync(form, result, stored.Id);
+      if (result.Error?.IsNotEditable == true)
+      {
+        await OnChanged.InvokeAsync();
+      }
+
       return;
     }
 

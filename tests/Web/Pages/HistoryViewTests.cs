@@ -170,7 +170,7 @@ public sealed class HistoryViewTests : PageTest
         });
         var page = Open("&from=1&to=3");
 
-        Click(page, "approved");
+        Click(page, "Approve");
 
         Assert.Equal("Version 3 approved Ana, 2027-01-03 10:30 draft → approved Ben, 2027-01-03 13:00 What changed Read", Text(page.Find(".versions li")));
         Assert.Equal(["1", "3"], page.FindAll(".limits select").Select(select => select.GetAttribute("value")));

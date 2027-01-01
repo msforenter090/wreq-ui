@@ -3,18 +3,15 @@
 @* Asks before an obsolete item is removed, and says what goes with it (REQ-47). *@
 <Dialog Title="@($"Remove {Item.Number}")" OnClose="OnClose">
   <p><strong>@Item.Title</strong> will not be shown any more, and neither will its history. @WhatGoesWithIt() It cannot be brought back.</p>
-  <ApiForm OnSubmit="RemoveAsync" SubmitText="Remove the item" IsDangerous="true" IsBlocked="_isOvertaken">
+  <ApiForm OnSubmit="RemoveAsync" SubmitText="Remove the item" IsDangerous="true">
     <ChildContent />
     <Buttons>
-      <button type="button" @onclick="OnClose" autofocus>@(_isOvertaken ? "Look at it again" : "Cancel")</button>
+      <button type="button" @onclick="OnClose" autofocus>Cancel</button>
     </Buttons>
   </ApiForm>
 </Dialog>
 
 @code {
-  // Who wanted to remove it has not seen yet what it is now.
-  private bool _isOvertaken;
-
   [Parameter, EditorRequired]
   public ProjectContent Content { get; set; } = null!;
 
@@ -23,10 +20,6 @@
 
   [Parameter, EditorRequired]
   public EventCallback OnClose { get; set; }
-
-  /// <summary>The item was changed elsewhere, so the project has to be read again.</summary>
-  [Parameter, EditorRequired]
-  public EventCallback OnChanged { get; set; }
 
   [Parameter, EditorRequired]
   public EventCallback OnRemoved { get; set; }
@@ -42,7 +35,7 @@
   {
     var result = await Items.RemoveAsync(Content.Project.Key, Item.Id, Item.Revision, CancellationToken.None);
 
-    // Not found: somebody else has removed it already. That is what the user wanted too.
+    // Not found: somebody else has removed it already. That is what the user wanted too. Nothing else can happen to an obsolete item.
     if (result.IsSuccess || result.Error.Kind == ApiErrorKind.NotFound)
     {
       await OnRemoved.InvokeAsync();
@@ -50,11 +43,5 @@
     }
 
     form.Error = result.Error;
-    if (result.Error.IsChangedElsewhere)
-    {
-      _isOvertaken = true;
-      form.Error = result.Error with { Message = "Not removed: the item was changed elsewhere in the meantime." };
-      await OnChanged.InvokeAsync();
-    }
   }
 }

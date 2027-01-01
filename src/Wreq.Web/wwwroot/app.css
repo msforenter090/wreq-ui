@@ -274,8 +274,9 @@ main:has(> .project) { flex: 1; width: 100%; max-width: none; min-height: 0; pad
 .where button { flex: none; margin-left: auto; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .actions .problem { flex-basis: 100%; margin: .25rem 0 0; }
-.state { anchor-name: --state; }
-.actions .menu { position-anchor: --state; position-area: bottom span-right; position-try-fallbacks: flip-block; inset: auto; margin: .2rem 0; }
+.actions .hint { flex-basis: 100%; margin: 0; font-size: .85rem; }
+.actions .quiet { padding-inline: .2rem; }
+.state { flex-basis: 100%; font-weight: 600; }
 
 /* The form for an item, in the place of the details or in the whole window. What can be done with it is always in sight. */
 .item-form { width: 31rem; padding-bottom: 0; }

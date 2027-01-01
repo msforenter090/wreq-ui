@@ -1,0 +1,120 @@
+@inject IItemApi Items
+
+@* The status of an item, and a button for each step that can follow. What is chosen is saved at once (REQ-17). *@
+<span class="state" @ref="_state" tabindex="-1">Status: @(_chosen ?? Item.Status)</span>
+@foreach (var status in Next.Where(status => status != ItemStatus.Obsolete))
+{
+  <button type="button" @key="(Item.Status, status)" class="@(status == Next.First() && status != ItemStatus.Draft ? "main" : null)" disabled="@(_chosen is not null)"
+          @onclick="e => ChooseAsync(status, e)">@NameOf(status)</button>
+}
+@if (Flags > 0)
+{
+  <p class="hint">Version @(Item.Version + 1) marks @(Flags == 1 ? "1 link" : $"{Flags} links") to this item as suspect.</p>
+}
+@ChildContent
+@if (Next.Contains(ItemStatus.Obsolete))
+{
+  <button type="button" class="quiet" disabled="@(_chosen is not null)" @onclick="() => _isAsking = true">Make obsolete</button>
+}
+@if (_error is not null)
+{
+  <div class="problem" role="alert">
+    <p>@(_error.IsChangedElsewhere ? "The status was not saved, because the item was changed elsewhere in the meantime. This is its current state." : _error.Message)</p>
+  </div>
+}
+@if (_isAsking)
+{
+  <Dialog Title="@($"Make {Item.Number} obsolete")" OnClose="Cancel">
+    <p>
+      <strong>@Item.Title</strong> can then not be changed any more, and its status is final. It can only be removed. If others should
+      know why it is not needed, write that into the item first.
+    </p>
+    <div class="buttons">
+      <button type="button" class="danger" @onclick="ConfirmAsync">Make it obsolete</button>
+      <button type="button" @onclick="Cancel" autofocus>Cancel</button>
+    </div>
+  </Dialog>
+}
+
+@code {
+  // The way forward comes first, whatever the order in the workflow file is.
+  private static readonly string[] _order = [ItemStatus.InReview, ItemStatus.Approved, ItemStatus.Draft, ItemStatus.Obsolete];
+
+  // Only until the API has answered, and the project was read again.
+  private string? _chosen;
+  private ApiError? _error;
+  private bool _isAsking;
+  private ElementReference _state;
+  private bool _hasToFocus;
+
+  [Parameter, EditorRequired]
+  public ProjectContent Content { get; set; } = null!;
+
+  [Parameter, EditorRequired]
+  public Item Item { get; set; } = null!;
+
+  [Parameter, EditorRequired]
+  public EventCallback OnChanged { get; set; }
+
+  /// <summary>What else can be done with the item. Making it obsolete comes after that.</summary>
+  [Parameter]
+  public RenderFragment? ChildContent { get; set; }
+
+  private IEnumerable<string> Next => _order.Intersect(Content.Workflow.NextOf(Item.Status));
+
+  // Only the step from approved to draft starts a version (REQ-21).
+  private int Flags => Item.Status == ItemStatus.Approved && Next.Contains(ItemStatus.Draft) ? Content.CountLinksToFlag(Item) : 0;
+
+  protected override async Task OnAfterRenderAsync(bool firstRender)
+  {
+    if (_hasToFocus)
+    {
+      _hasToFocus = false;
+      await _state.FocusAsync();
+    }
+  }
+
+  private string NameOf(string status) => status switch
+  {
+    ItemStatus.InReview => "Send to review",
+    ItemStatus.Approved => "Approve",
+    _ => Item.Status == ItemStatus.Approved ? $"Move to draft as version {Item.Version + 1}" : "Send back to draft",
+  };
+
+  // After the first click of a double click, another step can be in the same place. Nobody has chosen that one.
+  private Task ChooseAsync(string status, MouseEventArgs e) => e.Detail > 1 ? Task.CompletedTask : ChangeAsync(status);
+
+  private async Task ConfirmAsync()
+  {
+    _isAsking = false;
+    await ChangeAsync(ItemStatus.Obsolete);
+  }
+
+  private void Cancel() => _isAsking = false;
+
+  // It is not cancelled when the user goes on to another item: what they have chosen should be stored, and then be shown.
+  private async Task ChangeAsync(string status)
+  {
+    if (_chosen is not null)
+    {
+      return;
+    }
+
+    (_chosen, _error) = (status, null);
+    try
+    {
+      _error = (await Items.ChangeStatusAsync(Content.Project.Key, Item.Id, Item.Revision, status, CancellationToken.None)).Error;
+
+      // Also when it was refused, or the item was removed: then the page does not show what is stored.
+      if (_error?.Kind is null or ApiErrorKind.Refused or ApiErrorKind.NotFound)
+      {
+        await OnChanged.InvokeAsync();
+      }
+    }
+    finally
+    {
+      // The button that had the focus is gone now.
+      (_chosen, _hasToFocus) = (null, true);
+    }
+  }
+}

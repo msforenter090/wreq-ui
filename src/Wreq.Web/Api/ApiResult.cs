@@ -25,7 +25,10 @@ public sealed record ApiError(
     public bool IsChangedElsewhere => Code
         is "item.staleRevision" or "item.concurrentUpdate" or "link.staleReview" or "link.concurrentUpdate";
 
-    /// <summary>A link cannot be confirmed while the item it points to is still being changed.</summary>
+    /// <summary>The item has a status in which it cannot be edited, and the page may not know that yet.</summary>
+    public bool IsNotEditable => Code is "item.notDraft" or "item.obsolete";
+
+    /// <summary>A link cannot be confirmed until the item it points to is approved.</summary>
     public bool IsTargetNotReady => Code == "link.targetNotReady";
 
     /// <summary>An item has to keep its last link of this type.</summary>

@@ -120,22 +120,23 @@ public sealed class ApiConnectionTests
             .Answer(HttpStatusCode.OK, """{ "items": [{ "name": "wreq", "version": 1, "createdAtUtc": "2027-01-01T00:00:00Z" }] }""")
             .Answer(HttpStatusCode.OK, """
                 {
-                  "name": "wreq", "version": 1,
-                  "itemTypes": [{ "name": "requirement", "kind": "item", "prefix": "REQ", "fields": [{ "name": "text", "type": "markdown", "required": true, "values": [], "min": null, "max": null }, { "name": "size", "type": "integer", "required": false, "values": [], "min": 0, "max": 9 }, { "name": "kind", "type": "enum", "required": false, "values": ["a", "b"], "min": null, "max": null }], "statuses": ["draft"], "initialStatus": "draft", "obsoleteStatuses": ["dropped"] }],
+                  "name": "wreq", "version": 1, "roles": [{ "name": "author", "can": ["edit"] }],
+                  "flow": [{ "from": "draft", "to": "approved", "roles": ["author"] }, { "from": "approved", "to": "obsolete", "roles": ["author"] }],
+                  "itemTypes": [{ "name": "requirement", "kind": "item", "prefix": "REQ", "fields": [{ "name": "text", "type": "markdown", "required": true, "values": [], "min": null, "max": null }, { "name": "size", "type": "integer", "required": false, "values": [], "min": 0, "max": 9 }, { "name": "kind", "type": "enum", "required": false, "values": ["a", "b"], "min": null, "max": null }] }],
                   "linkTypes": [{ "name": "verifies", "from": "criterion", "to": "requirement", "suspectOnChange": true, "required": true }]
                 }
                 """)
-            .Answer(HttpStatusCode.OK, $$"""{ "items": [{ "id": "{{id}}", "number": "REQ-1", "type": "requirement", "path": "~/a", "version": 2, "versionOpen": false, "revision": 5, "status": "draft", "fields": { "title": "Pay", "estimate": 3 }, "updatedAtUtc": "2027-01-01T08:30:00Z" }] }""")
+            .Answer(HttpStatusCode.OK, $$"""{ "items": [{ "id": "{{id}}", "number": "REQ-1", "type": "requirement", "path": "~/a", "version": 2, "revision": 5, "status": "draft", "fields": { "title": "Pay", "estimate": 3 }, "updatedAtUtc": "2027-01-01T08:30:00Z" }] }""")
             .Answer(HttpStatusCode.OK, $$"""{ "items": [{ "id": "{{id}}", "type": "verifies", "from": { "id": "{{other}}", "number": "AC-1", "version": 1 }, "to": { "id": "{{id}}", "number": "REQ-1", "version": 2 }, "suspect": true, "reviewedVersion": 1 }] }""")
             .Answer(HttpStatusCode.OK, $$"""{ "id": "{{id}}" }""")
-            .Answer(HttpStatusCode.Created, $$"""{ "id": "{{other}}", "number": "AC-1", "type": "criterion", "path": "~/a", "version": 1, "versionOpen": true, "revision": 1, "status": "draft", "fields": { "title": "Paid" }, "updatedAtUtc": "2027-01-01T08:30:00Z" }""")
+            .Answer(HttpStatusCode.Created, $$"""{ "id": "{{other}}", "number": "AC-1", "type": "criterion", "path": "~/a", "version": 1, "revision": 1, "status": "draft", "fields": { "title": "Paid" }, "updatedAtUtc": "2027-01-01T08:30:00Z" }""")
             .Answer(HttpStatusCode.OK, $$"""{ "id": "{{id}}" }""")
             .Answer(HttpStatusCode.NoContent)
             .Answer(HttpStatusCode.Created, $$"""{ "id": "{{id}}", "type": "verifies", "from": { "id": "{{other}}", "version": 1 }, "to": { "id": "{{id}}", "version": 2 }, "suspect": false, "reviewedVersion": 2 }""")
             .Answer(HttpStatusCode.NoContent)
             .Answer(HttpStatusCode.OK, $$"""{ "id": "{{id}}", "type": "verifies", "suspect": false, "reviewedVersion": 3 }""")
-            .Answer(HttpStatusCode.OK, $$"""{ "items": [{ "version": 1, "status": "approved", "open": false, "createdAtUtc": "2027-01-01T08:30:00Z", "createdBy": { "id": "{{other}}", "name": "Ana" } }] }""")
-            .Answer(HttpStatusCode.OK, $$"""{ "version": 1, "status": "approved", "open": false, "createdAtUtc": "2027-01-01T08:30:00Z", "createdBy": { "id": "{{other}}", "name": "Ana" }, "fields": { "title": "Pay", "estimate": 3 } }""")
+            .Answer(HttpStatusCode.OK, $$"""{ "items": [{ "version": 1, "status": "approved", "createdAtUtc": "2027-01-01T08:30:00Z", "createdBy": { "id": "{{other}}", "name": "Ana" } }] }""")
+            .Answer(HttpStatusCode.OK, $$"""{ "version": 1, "status": "approved", "createdAtUtc": "2027-01-01T08:30:00Z", "createdBy": { "id": "{{other}}", "name": "Ana" }, "fields": { "title": "Pay", "estimate": 3 } }""")
             .Answer(HttpStatusCode.OK, $$"""{ "items": [{ "version": 1, "from": "draft", "to": "approved", "changedAtUtc": "2027-01-01T09:30:00Z", "changedBy": { "id": "{{other}}", "name": "Ben" } }] }""")
             .Answer(HttpStatusCode.OK, $$"""{ "id": "{{id}}", "name": "Ana", "email": "ana@example.org" }""")
             .Answer(HttpStatusCode.NoContent)
@@ -152,15 +153,15 @@ public sealed class ApiConnectionTests
 
         var workflow = (await _projects.GetWorkflowAsync("a b", Ct)).Value;
         var type = Assert.Single(workflow.ItemTypes);
-        Assert.Equal(("requirement", "item", "REQ", "draft", "draft"), (type.Name, type.Kind, type.Prefix, Assert.Single(type.Statuses), type.InitialStatus));
-        Assert.Equal(["dropped"], type.ObsoleteStatuses);
+        Assert.Equal([new("draft", "approved"), new("approved", "obsolete")], workflow.Flow);
+        Assert.Equal(("requirement", "item", "REQ"), (type.Name, type.Kind, type.Prefix));
         Assert.Equal(["text", "size", "kind"], type.Fields.Select(field => field.Name));
         Assert.Equal((true, 0L, 9L), (type.Fields[0].Required, type.Fields[1].Min, type.Fields[1].Max));
         Assert.Equal(["a", "b"], type.Fields[2].Values);
         Assert.Equal(new LinkType("verifies", "criterion", "requirement", SuspectOnChange: true, Required: true), Assert.Single(workflow.LinkTypes));
         var item = Assert.Single((await items.ListAsync("a b", Ct)).Value);
         Assert.Equal((id, "REQ-1", "requirement", "~/a", "draft", "Pay"), (item.Id, item.Number, item.Type, item.Path, item.Status, item.Title));
-        Assert.Equal((2, false, 5, "3", null, new DateTime(2027, 1, 1, 8, 30, 0)), (item.Version, item.VersionOpen, item.Revision, item.TextOf("estimate"), item.TextOf("text"), item.UpdatedAtUtc));
+        Assert.Equal((2, 5, "3", null, new DateTime(2027, 1, 1, 8, 30, 0)), (item.Version, item.Revision, item.TextOf("estimate"), item.TextOf("text"), item.UpdatedAtUtc));
         Assert.Equal(
             new Link(id, "verifies", new LinkEnd(other, 1), new LinkEnd(id, 2), Suspect: true, ReviewedVersion: 1),
             Assert.Single((await links.ListAsync("a b", Ct)).Value));

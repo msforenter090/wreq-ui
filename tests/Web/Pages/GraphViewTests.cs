@@ -139,13 +139,13 @@ public sealed class GraphViewTests : PageTest
         var page = OpenProject(_project, $"/projects/SHOP/3d?item={_req1}");
 
         _project.Change("REQ-1", item => item with { Status = "approved", Revision = 2 });
-        await page.FindAll("#statuses button").Single(status => status.TextContent == "approved").ClickAsync();
+        await page.FindAll(".actions button").Single(step => step.TextContent == "Approve").ClickAsync();
         page.WaitForAssertion(() => Assert.Contains("Status: approved", Text(page.Find(".details"))));
         Assert.Single(_script.Invocations["draw"]);
 
         _project.With("~/b", "REQ-3").Change("REQ-1", item => item with { Status = "draft", Revision = 3 });
         Items.ChangeStatusAsync("SHOP", _req1, 2, "draft", Arg.Any<CancellationToken>()).Returns(ApiResult.Success);
-        await page.Find("#statuses button").ClickAsync();
+        await page.Find(".actions button").ClickAsync();
         page.WaitForAssertion(() => Assert.Equal(2, _script.Invocations["draw"].Count));
         Assert.Equal(["Web shop", "~/a", "~/b", "REQ-1 Title of REQ-1"], Texts(page, ".dot-label"));
         Assert.Equal(3, _script.Invocations["show"].Count);

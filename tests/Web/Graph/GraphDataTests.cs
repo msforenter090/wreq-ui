@@ -1,6 +1,5 @@
 using System.Text.Json;
 using Wreq.Web.Graph;
-using Workflow = Wreq.Web.Api.Workflow;
 
 namespace Wreq.Web.Tests.Graph;
 
@@ -114,7 +113,7 @@ public sealed class GraphDataTests
     [Fact]
     public void The_types_and_links_can_be_any()
     {
-        var workflow = new Workflow([SmallProject.Type("risk", "RSK"), SmallProject.Type("measure", "MSR")], [new("lowers", "measure", "risk", SuspectOnChange: true, Required: false)]);
+        var workflow = SmallProject.WorkflowOf([SmallProject.Type("risk", "RSK"), SmallProject.Type("measure", "MSR")], [new("lowers", "measure", "risk", SuspectOnChange: true, Required: false)]);
 
         var graph = Read(new SmallProject(workflow).With("~/a", "RSK-1", "MSR-1").Link("lowers", "MSR-1", "RSK-1"));
 

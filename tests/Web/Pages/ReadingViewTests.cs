@@ -27,7 +27,7 @@ public sealed class ReadingViewTests : PageTest
         Assert.Equal("Title of ADR-1", page.Find("article h2").TextContent);
         JSInterop.VerifyFocusAsyncInvoke();
         Assert.Equal("dark", page.Find("article strong").TextContent);
-        Assert.Equal("Status: draft ▾", Text(page.Find(".details .state")));
+        Assert.Equal("Status: draft", Text(page.Find(".details .state")));
         Assert.Empty(page.FindAll(".details .text, .details dt"));
         Assert.DoesNotContain("Read", Texts(page, ".details a"));
         Assert.Empty(page.FindAll("[aria-label='Close the details']"));

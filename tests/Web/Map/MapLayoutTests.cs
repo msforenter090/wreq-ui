@@ -1,4 +1,3 @@
-using Wreq.Web.Api;
 using Wreq.Web.Map;
 
 namespace Wreq.Web.Tests.Map;
@@ -175,7 +174,7 @@ public sealed class MapLayoutTests
     [Fact]
     public void The_columns_follow_from_the_workflow()
     {
-        var workflow = new Workflow(
+        var workflow = SmallProject.WorkflowOf(
             [SmallProject.Type("probe", "P"), SmallProject.Type("risk", "R"), SmallProject.Type("measure", "M"), SmallProject.Type("note", "N")],
             [
                 new("checks", "probe", "measure", SuspectOnChange: true, Required: false),
@@ -199,7 +198,7 @@ public sealed class MapLayoutTests
     [Fact]
     public void A_link_that_leads_to_a_later_column_is_named()
     {
-        var workflow = new Workflow(
+        var workflow = SmallProject.WorkflowOf(
             [SmallProject.Type("a", "A"), SmallProject.Type("b", "B"), SmallProject.Type("c", "C")],
             [new("toB", "a", "b", SuspectOnChange: true, Required: true), new("toC", "b", "c", SuspectOnChange: true, Required: true), new("toA", "c", "a", SuspectOnChange: true, Required: false)]);
         var map = new SmallProject(workflow).With("~", "A-1", "B-1", "C-1")

@@ -44,7 +44,7 @@ public sealed class ItemFormTests : PageTest
     [Fact]
     public async Task The_form_works_for_any_workflow()
     {
-        var workflow = new Workflow(
+        var workflow = SmallProject.WorkflowOf(
             [
                 SmallProject.Type("risk", "RSK", new("severity", "enum", Required: true, ["low", "high"], null, null), new("costInEUR", "integer", Required: false, [], 1, 9)),
                 SmallProject.Type("safetyMeasure", "MSR", SmallProject.Markdown("howItHelps")),
@@ -272,21 +272,27 @@ public sealed class ItemFormTests : PageTest
         Assert.Equal($"/projects/SHOP?item={_req1}", Address);
     }
 
-    // AC-29
+    // AC-86
     [Fact]
-    public void Editing_an_approved_item_is_announced()
+    public async Task Of_an_approved_item_only_the_path_can_be_changed()
     {
-        _project.Change("REQ-1", item => item with { Status = "approved", Version = 2, VersionOpen = false });
+        _project.Change("REQ-1", item => item with { Status = "approved" });
+        Updating(null, () => _project.Change("REQ-1", item => item with { Path = "~/c", Revision = 8 }));
+        var page = Open($"?item={_req1}");
+        Click(page, "Change path");
 
-        var page = Edit();
+        Assert.Equal("Change the path of REQ-1", page.Find(".item-form h2").TextContent);
+        Assert.Equal(["Path"], Texts(page, ".item-form label").Select(label => label.Split(' ')[0]));
+        Type(page, "Path", "~/c");
+        await SaveAsync(page);
 
-        Assert.Equal(
-            "This item is approved. Changing its fields creates version 3 as draft and flags 1 link to it as suspect. Changing only the path does not.",
-            page.Find(".notice").TextContent);
+        await Items.Received(1).UpdateAsync("SHOP", _req1, 7, "~/c", _sent!, Arg.Any<CancellationToken>());
+        Assert.Equal([new("title", "Title of REQ-1"), new("kind", "usability"), new("text", "Old text")], _sent!);
+        Assert.Empty(page.FindAll(".item-form"));
     }
 
     [Fact]
-    public void Nothing_is_announced_for_a_draft() => Assert.Empty(Edit().FindAll(".notice"));
+    public void Nothing_is_said_about_a_draft() => Assert.Empty(Edit().FindAll(".notice"));
 
     // AC-30, AC-31
     [Fact]
@@ -309,6 +315,27 @@ public sealed class ItemFormTests : PageTest
         await Items.Received(1).UpdateAsync("SHOP", _req1, 8, "~/b", _sent!, Arg.Any<CancellationToken>());
         Assert.Equal(("Mine", "Their text"), (_sent!["title"], _sent["text"]));
         Assert.Empty(page.FindAll(".item-form"));
+    }
+
+    // AC-84
+    [Theory]
+    [InlineData("obsolete", "item.obsolete", "This item is obsolete now, so what you have typed cannot be saved any more.")]
+    [InlineData("in-review", "item.notDraft", "This item is in-review now, so what you have typed can only be saved when it is a draft again.")]
+    public async Task An_item_that_is_no_draft_any_more_cannot_be_saved(string status, string code, string notice)
+    {
+        const string Why = "The reason of the API.";
+        Updating(
+            new ApiError(ApiErrorKind.Refused, Why, code),
+            () => _project.Change("REQ-1", item => item with { Status = status, Revision = 8 }));
+        var page = Edit();
+        Type(page, "Title", "Mine");
+
+        await SaveAsync(page);
+
+        Assert.Equal(Why, Text(page.Find("[role=alert]")));
+        Assert.Equal($"{notice} You can still copy it.", page.Find(".notice").TextContent);
+        Assert.Equal("Mine", Field(page, "Title").GetAttribute("value"));
+        await Reader.Received(2).ReadAsync("SHOP", Arg.Any<CancellationToken>());
     }
 
     // REQ-22

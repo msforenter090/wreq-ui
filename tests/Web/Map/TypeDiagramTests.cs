@@ -1,4 +1,3 @@
-using Wreq.Web.Api;
 using Wreq.Web.Map;
 
 namespace Wreq.Web.Tests.Map;
@@ -36,7 +35,7 @@ public sealed class TypeDiagramTests
     [Fact]
     public void A_line_that_passes_a_column_runs_below_the_boxes()
     {
-        var workflow = new Workflow(
+        var workflow = SmallProject.WorkflowOf(
             [SmallProject.Type("a", "A"), SmallProject.Type("b", "B"), SmallProject.Type("c", "C")],
             [new("toA", "c", "a", SuspectOnChange: true, Required: false), new("toB", "c", "b", SuspectOnChange: true, Required: false), new("bToA", "b", "a", SuspectOnChange: true, Required: false)]);
 
@@ -51,7 +50,7 @@ public sealed class TypeDiagramTests
     [Fact]
     public void A_box_has_space_for_all_its_lines()
     {
-        var workflow = new Workflow(
+        var workflow = SmallProject.WorkflowOf(
             [SmallProject.Type("a", "A"), SmallProject.Type("b", "B")],
             [new("one", "b", "a", SuspectOnChange: true, Required: false), new("two", "b", "a", SuspectOnChange: true, Required: false), new("three", "b", "a", SuspectOnChange: true, Required: false), new("four", "b", "a", SuspectOnChange: true, Required: false)]);
 
@@ -64,7 +63,7 @@ public sealed class TypeDiagramTests
     [Fact]
     public void In_a_circle_one_arrow_points_right()
     {
-        var workflow = new Workflow(
+        var workflow = SmallProject.WorkflowOf(
             [SmallProject.Type("a", "A"), SmallProject.Type("b", "B")], [new("toB", "a", "b", SuspectOnChange: true, Required: false), new("toA", "b", "a", SuspectOnChange: true, Required: false)]);
 
         var arrows = TypeDiagram.Of(new SmallProject(workflow).Map()).Arrows;
@@ -75,7 +74,7 @@ public sealed class TypeDiagramTests
     [Fact]
     public void A_type_with_links_only_to_itself_has_a_box_without_an_arrow()
     {
-        var diagram = TypeDiagram.Of(new SmallProject(new Workflow([SmallProject.Type("note", "N")], [new("repeats", "note", "note", SuspectOnChange: true, Required: false)])).Map());
+        var diagram = TypeDiagram.Of(new SmallProject(SmallProject.WorkflowOf([SmallProject.Type("note", "N")], [new("repeats", "note", "note", SuspectOnChange: true, Required: false)])).Map());
 
         Assert.Equal("repeats each other", Assert.Single(diagram.Boxes).Within);
         Assert.Empty(diagram.Arrows);
@@ -85,7 +84,7 @@ public sealed class TypeDiagramTests
     [Fact]
     public void Without_links_every_type_is_apart()
     {
-        var diagram = TypeDiagram.Of(new SmallProject(new Workflow([SmallProject.Type("note", "N")], [])).Map());
+        var diagram = TypeDiagram.Of(new SmallProject(SmallProject.WorkflowOf([SmallProject.Type("note", "N")], [])).Map());
 
         Assert.Empty(diagram.Boxes);
         Assert.Single(diagram.Apart);

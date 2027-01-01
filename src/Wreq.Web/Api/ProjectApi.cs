@@ -5,21 +5,21 @@ public sealed record WorkflowRef(string Name, int Version);
 
 public sealed record Project(string Key, string Name, WorkflowRef Workflow);
 
-/// <summary>What the items of a project can be, and how they can be linked. Everything is in the order of the workflow file.</summary>
-public sealed record Workflow(IReadOnlyList<ItemType> ItemTypes, IReadOnlyList<LinkType> LinkTypes);
+/// <summary>
+/// What the items of a project can be, how they can be linked, and how they get approved. Everything is in the order of the
+/// workflow file.
+/// </summary>
+/// <param name="Flow">The changes of the status that are possible, the same for every item.</param>
+public sealed record Workflow(IReadOnlyList<FlowStep> Flow, IReadOnlyList<ItemType> ItemTypes, IReadOnlyList<LinkType> LinkTypes)
+{
+    /// <summary>The statuses that can follow this one. There are none when it is the end.</summary>
+    public IReadOnlyList<string> NextOf(string status) => [.. Flow.Where(step => step.From == status).Select(step => step.To)];
+}
+
+public sealed record FlowStep(string From, string To);
 
 /// <param name="Prefix">What the numbers of its items start with, such as <c>REQ</c>.</param>
-/// <param name="Statuses">Every status that its items can have.</param>
-/// <param name="InitialStatus">The one that each version of an item starts with.</param>
-/// <param name="ObsoleteStatuses">Those that say that an item no longer counts, so it can be removed.</param>
-public sealed record ItemType(
-    string Name,
-    string Kind,
-    string Prefix,
-    IReadOnlyList<Field> Fields,
-    IReadOnlyList<string> Statuses,
-    string InitialStatus,
-    IReadOnlyList<string> ObsoleteStatuses)
+public sealed record ItemType(string Name, string Kind, string Prefix, IReadOnlyList<Field> Fields)
 {
     /// <summary>Its items are mostly one long text.</summary>
     public bool IsDocument => Kind == "document";

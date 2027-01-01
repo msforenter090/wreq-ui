@@ -2,8 +2,22 @@ using System.Text.Json;
 
 namespace Wreq.Web.Api;
 
+/// <summary>They are the same in every project.</summary>
+public static class ItemStatus
+{
+    /// <summary>Every version of an item starts with it, and only now it can be edited.</summary>
+    public const string Draft = "draft";
+
+    public const string InReview = "in-review";
+
+    /// <summary>Going back to draft from here starts the next version.</summary>
+    public const string Approved = "approved";
+
+    /// <summary>The end: the item can only be removed.</summary>
+    public const string Obsolete = "obsolete";
+}
+
 /// <param name="Number">For people, such as <c>REQ-42</c>. Addresses use the id.</param>
-/// <param name="VersionOpen">The version has never left its initial status, so the next change of a field overwrites it.</param>
 /// <param name="Revision">Goes up with every change. A change has to say which one it is based on.</param>
 /// <param name="Fields">The fields that have a value, in the order of the workflow: texts and whole numbers.</param>
 public sealed record Item(
@@ -12,7 +26,6 @@ public sealed record Item(
     string Type,
     string Path,
     int Version,
-    bool VersionOpen,
     int Revision,
     string Status,
     IReadOnlyDictionary<string, JsonElement> Fields,

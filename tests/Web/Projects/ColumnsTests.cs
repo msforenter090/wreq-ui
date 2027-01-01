@@ -19,7 +19,7 @@ public sealed class ColumnsTests
     [InlineData("a>b! b>c! c>a", "a2 b1 c0")]
     public void A_type_is_as_far_from_the_start_as_its_longest_way(string links, string columns)
     {
-        var workflow = new Workflow(
+        var workflow = SmallProject.WorkflowOf(
             [SmallProject.Type("a", "A"), SmallProject.Type("b", "B"), SmallProject.Type("c", "C")],
             [.. links.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(link => new LinkType(link, link[..1], link[2..3], SuspectOnChange: true, Required: link.EndsWith('!')))]);
 

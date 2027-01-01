@@ -65,7 +65,7 @@
               @if (IsBeingChanged(target))
               {
                 <p class="decision">
-                  @target.Number has to leave the status @target.Status before this link can be confirmed. Until then, it can still change.
+                  @target.Number is @target.Status, so it can still change. This link can be confirmed when @target.Number is approved.
                   <a href="@Address.To(target)">Show @target.Number in the details</a>
                 </p>
               }
@@ -73,7 +73,7 @@
               {
                 <div class="decision">
                   <button type="button" class="main" @onclick="e => ConfirmAsync(shown, e)" disabled="@(_sent is not null)">@(_isConfirmed ? "Confirmed" : "Still valid")</button>
-                  <p>Does @item.Number still fit? If not, edit it in the details. That alone does not confirm the link.</p>
+                  <p>Does @item.Number still fit? If not, change it in the details. That alone does not confirm the link.</p>
                 </div>
               }
               <ChangedFields Comparison="comparison" />
@@ -141,7 +141,7 @@
     }
   }
 
-  private bool IsBeingChanged(Item target) => target.Status == Content.TypeOf(target).InitialStatus;
+  private static bool IsBeingChanged(Item target) => target.Status is ItemStatus.Draft or ItemStatus.InReview;
 
   private string? MessageAbout(Item target) => _error switch
   {

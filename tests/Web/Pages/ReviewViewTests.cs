@@ -110,10 +110,12 @@ public sealed class ReviewViewTests : PageTest
     }
 
     // AC-50
-    [Fact]
-    public async Task A_link_to_a_draft_cannot_be_confirmed_until_it_leaves_that_status()
+    [Theory]
+    [InlineData("draft")]
+    [InlineData("in-review")]
+    public async Task A_link_cannot_be_confirmed_until_its_target_is_approved(string status)
     {
-        _project.Change("REQ-1", item => item with { Status = "draft" });
+        _project.Change("REQ-1", item => item with { Status = status });
         Items.ChangeStatusAsync("SHOP", SmallProject.IdOf("REQ-1"), 4, "approved", Arg.Any<CancellationToken>()).Returns(_ =>
         {
             _project.Change("REQ-1", item => item with { Status = "approved", Revision = 5 });
@@ -121,13 +123,13 @@ public sealed class ReviewViewTests : PageTest
         });
         var page = Open("AC-1", "REQ-1");
 
-        Assert.StartsWith("REQ-1 has to leave the status draft before this link can be confirmed.", Text(page.Find(".decision")));
+        Assert.StartsWith($"REQ-1 is {status}, so it can still change. This link can be confirmed when REQ-1 is approved.", Text(page.Find(".decision")));
         Assert.Equal(["20"], Texts(page, ".both ins"));
         Assert.DoesNotContain("Still valid", Texts(page, "button"));
 
         Follow(page, "Show REQ-1 in the details", ".decision");
         Assert.Equal(AddressOf("AC-1", "REQ-1", selected: "REQ-1"), Address);
-        Click(page, "approved");
+        Click(page, "Approve");
         Click(page, "Still valid");
 
         await Links.ReceivedWithAnyArgs(1).ReviewAsync(default!, default, default, default);
@@ -157,13 +159,13 @@ public sealed class ReviewViewTests : PageTest
         Assert.Equal(AddressOf("AC-1", "REQ-1"), Address);
         Assert.Equal(["30"], Texts(page, ".both ins"));
         Assert.Equal(3, page.FindAll(".suspects li li").Count);
-        Assert.StartsWith("REQ-1 has to leave the status draft", Text(page.Find(".decision")));
+        Assert.StartsWith("REQ-1 is draft, so it can still change.", Text(page.Find(".decision")));
 
         // After that, the next try is about what is shown now.
         Links.ReviewAsync("SHOP", Arg.Any<Guid>(), 3, Arg.Any<CancellationToken>()).Returns(ApiResult.Success);
         _project.Change("REQ-1", item => item with { Revision = 7, Status = "approved" });
         Items.ChangeStatusAsync(default!, default, default, default!, default).ReturnsForAnyArgs(ApiResult.Success);
-        Click(page, "approved");
+        Click(page, "Approve");
         Click(page, "Still valid");
         await Links.Received(1).ReviewAsync("SHOP", _project.LinkOf("AC-1", "REQ-1").Id, 3, CancellationToken.None);
     }
@@ -180,7 +182,7 @@ public sealed class ReviewViewTests : PageTest
 
         Click(page, "Still valid");
 
-        Assert.StartsWith("REQ-1 has to leave the status draft", Text(page.Find(".decision")));
+        Assert.StartsWith("REQ-1 is draft, so it can still change.", Text(page.Find(".decision")));
         Assert.Empty(page.FindAll("[role=alert]"));
     }
 
