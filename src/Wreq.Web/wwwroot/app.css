@@ -89,6 +89,7 @@ button.main { background: var(--accent); border-color: var(--accent); color: var
 button.danger { background: var(--danger); border-color: var(--danger); color: var(--on-danger); }
 button.main:hover, button.danger:hover { filter: brightness(1.1); }
 button:disabled { opacity: .5; cursor: default; filter: none; }
+.remove::before { content: "✕"; }
 button.quiet { background: none; border-color: transparent; white-space: nowrap; }
 button.quiet:hover { background: var(--hover); }
 .user { max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -141,10 +142,11 @@ dd { margin: 0; overflow-wrap: anywhere; }
 
 .narrow { max-width: 24rem; }
 .field { margin-bottom: 1rem; }
-.field label { display: block; margin-bottom: .2rem; font-weight: 600; }
-.field p { margin: .25rem 0 0; font-size: .9rem; }
+.field label, .label-words { display: block; margin-bottom: .2rem; font-weight: 600; }
+.required::after { content: " *"; color: var(--danger); }
+.field :is(.message, .hint) { margin: .25rem 0 0; font-size: .9rem; }
 
-input, select {
+input, select, textarea {
   width: 100%;
   padding: .45rem .6rem;
   border: 1px solid var(--control-line);
@@ -248,12 +250,16 @@ main:has(> .project) { flex: 1; width: 100%; max-width: none; min-height: 0; pad
 .text th { font-weight: 600; }
 .text a:not([href]) { color: var(--muted); text-decoration: underline dotted; }
 
-.details { width: 25rem; padding: 1.25rem; overflow: auto; background: var(--surface); border-left: 1px solid var(--line); overflow-wrap: anywhere; }
-.details h2 { margin: .15rem 0 .25rem; font-size: 1.25rem; }
+.details, .item-form { padding: 1.25rem; overflow: auto; background: var(--surface); border-left: 1px solid var(--line); overflow-wrap: anywhere; }
+.details { width: 25rem; }
+.details h2, .item-form h2 { margin: .15rem 0 .25rem; font-size: 1.25rem; }
 .details > h3 { margin: 1.5rem 0 .4rem; font-size: .95rem; }
 .details > ul { margin: 0; padding: 0; list-style: none; }
-.details > ul > li { padding: .2rem 0; }
-.details > ul .suspect { display: block; font-size: .85rem; }
+.details > ul > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; padding: .2rem 0; }
+.details > ul .suspect { grid-column: 1; font-size: .85rem; white-space: normal; }
+.remove { width: 1.7rem; padding: 0; color: var(--muted); }
+.add { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1.5rem; }
+.add button { padding: .25rem .7rem; font-size: .9rem; }
 .details > .missing { margin: 1.5rem 0 0; font-size: .95rem; }
 .details > .hint { margin-bottom: .75rem; font-size: .85rem; }
 .details dl { align-items: baseline; margin: 1.25rem 0 0; }
@@ -266,6 +272,42 @@ main:has(> .project) { flex: 1; width: 100%; max-width: none; min-height: 0; pad
 .actions .problem { flex-basis: 100%; margin: .25rem 0 0; }
 .state { anchor-name: --state; }
 .actions .menu { position-anchor: --state; position-area: bottom span-right; position-try-fallbacks: flip-block; inset: auto; margin: .2rem 0; }
+
+/* The form for an item, in the place of the details or in the whole window. What can be done with it is always in sight. */
+.item-form { width: 31rem; padding-bottom: 0; }
+.item-form header { display: flex; align-items: start; justify-content: space-between; gap: .5rem; margin-bottom: 1rem; }
+.item-form header button { flex: none; padding-block: .2rem; }
+.notice { max-width: none; padding: .6rem .8rem; border-left: 3px solid var(--accent); background: var(--hover); font-size: .9rem; }
+.fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1rem; }
+.fields > .field { grid-column: 1 / -1; min-width: 0; }
+.fields > .short { grid-column: auto; }
+.foot { margin-top: 1.25rem; }
+.foot .buttons { margin-top: 0; }
+.item-form .foot { position: sticky; bottom: 0; z-index: 1; margin: 0 -1.25rem; padding: .8rem 1.25rem; border-top: 1px solid var(--line); background: var(--surface); }
+.caption { display: flex; align-items: end; justify-content: space-between; margin-bottom: .2rem; }
+.caption label { margin: 0; }
+.caption button { padding: .1rem .6rem; font-size: .9rem; }
+.caption [aria-pressed="true"] { border-color: var(--control-line); background: var(--hover); }
+textarea { display: block; min-height: 7rem; max-height: 60dvh; resize: vertical; field-sizing: content; font: .92rem/1.5 ui-monospace, monospace; }
+textarea[hidden] { display: none; }
+.preview { min-height: 7rem; max-height: 60dvh; padding: .45rem .6rem; border: 1px dashed var(--control-line); border-radius: .35rem; overflow: auto; }
+.stored { max-height: 15rem; margin: .25rem 0 0; font-size: .85rem; overflow: auto; }
+.links ul, .picker ul { margin: 0 0 .5rem; padding: 0; list-style: none; }
+.links li { padding: .15rem 0; }
+.links > button { padding: .2rem .7rem; }
+.picker { margin-bottom: 1rem; }
+.picker label { display: block; margin-bottom: .2rem; font-weight: 600; }
+.links .picker label { font-weight: 400; }
+.picker ul { margin-top: .4rem; }
+.picker li button { width: 100%; border-color: transparent; text-align: left; }
+.picker li button:hover, .picker li button:focus-visible { border-color: var(--control-line); }
+.item-form.wide { grid-column: 1 / -1; width: auto; padding-inline: max(1.25rem, 50% - 46rem); border-left: 0; }
+.wide .fields { grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); }
+.wide .sheet { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.wide .preview { border-style: solid; border-color: var(--line); }
+/* The only long text of an item gets the height that the window has left. */
+.wide .markdown:not(.markdown ~ .markdown):not(:has(~ .markdown)) :is(textarea, .preview) { height: max(18rem, 100dvh - 27rem); max-height: none; }
+.new { margin-right: .5rem; padding-block: .25rem; }
 
 /* The list, with the tree of the paths on its left. */
 .list { display: grid; grid-template-columns: 17rem minmax(0, 1fr); min-height: 0; }
@@ -329,10 +371,13 @@ main:has(> .project) { flex: 1; width: 100%; max-width: none; min-height: 0; pad
   .map, .list, .reading, .graph { height: 70dvh; }
   .list { grid-template: minmax(0, 11rem) minmax(0, 1fr) / minmax(0, 1fr); }
   .paths { border-right: 0; border-bottom: 1px solid var(--line); }
-  .details { width: auto; border-left: 0; border-top: 1px solid var(--line); }
+  .details, .item-form { width: auto; border-left: 0; border-top: 1px solid var(--line); }
+  /* Here the whole page scrolls. Only then do the buttons stay at the end of the window. */
+  .item-form { overflow: visible; }
 }
 
 @media (max-width: 40rem) {
+  .wide .sheet { grid-template-columns: minmax(0, 1fr); }
   .search { flex: 1 1 100%; padding-bottom: .5rem; }
   .search input { flex: 1; }
   .reading { padding-inline: 1rem; }
@@ -394,7 +439,7 @@ main:has(> .project) { flex: 1; width: 100%; max-width: none; min-height: 0; pad
 .box:hover { border-color: var(--control-line); background: var(--surface); }
 .box[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .box .facts { display: flex; align-items: center; gap: .5rem; min-height: 20px; color: var(--muted); font-size: .8rem; }
-.box .facts code { color: var(--text); font-size: 1em; }
+.box .facts code { color: var(--text); font-size: 1em; white-space: nowrap; }
 .box .more { margin-left: auto; text-align: right; }
 .box .title { display: block; overflow-wrap: anywhere; }
 .box .also, .box .missing { display: block; margin-top: .15rem; font-size: .8rem; }

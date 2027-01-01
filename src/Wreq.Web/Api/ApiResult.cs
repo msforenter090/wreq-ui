@@ -24,6 +24,9 @@ public sealed record ApiError(
     /// <summary>Somebody else has changed the item since the user has seen it, so nothing was stored.</summary>
     public bool IsChangedElsewhere => Code is "item.staleRevision" or "item.concurrentUpdate";
 
+    /// <summary>An item has to keep its last link of this type.</summary>
+    public bool IsLastRequiredLink => Code == "link.required";
+
     /// <summary>For what only the UI can know, such as a password that was not typed twice in the same way.</summary>
     public static ApiError About(string field, string message, string problem) =>
         new(ApiErrorKind.Refused, message, Fields: new Dictionary<string, string[]> { [field] = [problem] });

@@ -1,0 +1,34 @@
+@* What is said below a field. A screen reader reads it together with the field. *@
+<div id="@Id">
+  @foreach (var message in Messages)
+  {
+    <p class="message">@message</p>
+  }
+  @if (StoredInstead is not null)
+  {
+    <p class="hint">@(StoredInstead.Length > 0 ? "Stored in the meantime:" : "Stored in the meantime: nothing")</p>
+    @if (StoredInstead.Length > 0)
+    {
+      <pre class="stored">@StoredInstead</pre>
+    }
+  }
+  @if (Hint is not null)
+  {
+    <p class="hint">@Hint</p>
+  }
+</div>
+
+@code {
+  [Parameter, EditorRequired]
+  public string Id { get; set; } = "";
+
+  [Parameter, EditorRequired]
+  public IReadOnlyList<string> Messages { get; set; } = [];
+
+  [Parameter]
+  public string? Hint { get; set; }
+
+  /// <summary>What somebody else has stored, when the user has changed the same field (REQ-22).</summary>
+  [Parameter]
+  public string? StoredInstead { get; set; }
+}

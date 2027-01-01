@@ -12,10 +12,21 @@ public interface ILinkApi
 {
     /// <summary>All links of a project, oldest first.</summary>
     Task<ApiResult<IReadOnlyList<Link>>> ListAsync(string project, CancellationToken ct);
+
+    /// <param name="from">The item that depends on the other one.</param>
+    Task<ApiResult> CreateAsync(string project, string type, Guid from, Guid to, CancellationToken ct);
+
+    Task<ApiResult> RemoveAsync(string project, Guid link, CancellationToken ct);
 }
 
 public sealed class LinkApi(ApiConnection api) : ILinkApi
 {
     public Task<ApiResult<IReadOnlyList<Link>>> ListAsync(string project, CancellationToken ct) =>
         api.ListAsync<Link>($"{ProjectApi.PathOf(project)}/links", ct);
+
+    public async Task<ApiResult> CreateAsync(string project, string type, Guid from, Guid to, CancellationToken ct) =>
+        await api.PostAsync<Link>($"{ProjectApi.PathOf(project)}/links", new { type, from, to }, ct);
+
+    public Task<ApiResult> RemoveAsync(string project, Guid link, CancellationToken ct) =>
+        api.DeleteAsync($"{ProjectApi.PathOf(project)}/links/{link}", ct);
 }

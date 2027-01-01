@@ -1,0 +1,61 @@
+@inherits FormField
+
+@* The links that a new item is stored with, of one type (REQ-24). *@
+<div class="field links" role="group" aria-labelledby="@Id" aria-describedby="@NoteId">
+  <span id="@Id" class="label-words @LabelClass">@Label</span>
+  @if (Targets.Count > 0)
+  {
+    <ul>
+      @foreach (var (at, target) in Targets.Index())
+      {
+        <li @key="target">
+          <code>@Content[target].Number</code> @Content[target].Title
+          <button type="button" class="quiet square remove" aria-label="Remove the link to @Content[target].Number" @onclick="() => OnRemove.InvokeAsync(target)"></button>
+          @foreach (var message in MessagesAt(at))
+          {
+            <p class="message">@message</p>
+          }
+        </li>
+      }
+    </ul>
+  }
+  @if (_isAdding || (IsRequired && Targets.Count == 0))
+  {
+    <ItemPicker Content="Content" Type="@Link.To" Except="Targets" Label="@($"Search {Words.Within(Link.To)}")" OnPick="AddAsync" IsFirst="_isAdding" />
+  }
+  else
+  {
+    <button type="button" class="quiet" @onclick="() => _isAdding = true">Add a link</button>
+  }
+  <FieldNote Id="@NoteId" Messages="[.. Error?.Fields?.GetValueOrDefault(Name) ?? []]" />
+</div>
+
+@code {
+  private bool _isAdding;
+
+  [Parameter, EditorRequired]
+  public ProjectContent Content { get; set; } = null!;
+
+  [Parameter, EditorRequired]
+  public LinkType Link { get; set; } = null!;
+
+  /// <summary>In the order in which they are sent, because the API names a link by its place.</summary>
+  [Parameter, EditorRequired]
+  public IReadOnlyList<Guid> Targets { get; set; } = [];
+
+  [Parameter, EditorRequired]
+  public EventCallback<Guid> OnAdd { get; set; }
+
+  [Parameter, EditorRequired]
+  public EventCallback<Guid> OnRemove { get; set; }
+
+  public override bool IsAbout(string name) => name == Name || name.StartsWith(Name + "[", StringComparison.Ordinal);
+
+  private IEnumerable<string> MessagesAt(int at) => Error?.Fields?.GetValueOrDefault($"{Name}[{at}]") ?? [];
+
+  private Task AddAsync(Guid target)
+  {
+    _isAdding = false;
+    return OnAdd.InvokeAsync(target);
+  }
+}

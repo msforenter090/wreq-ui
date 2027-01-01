@@ -64,5 +64,19 @@ public sealed class ItemFilterTests
         Assert.Equal(found, string.Join(' ', content.Search(words).Select(item => item.Number)));
     }
 
+    // AC-35
+    [Theory]
+    [InlineData("list", "requirement", "REQ-2 REQ-1")]
+    [InlineData("LIST one", "requirement", "REQ-2")]
+    [InlineData("req-3", "requirement", "REQ-3")]
+    [InlineData("list", "screen", "")]
+    public void Items_to_link_to_have_the_right_type_and_those_found_by_their_title_come_first(string words, string type, string found)
+    {
+        var content = new SmallProject().With("~", "REQ-1", "REQ-2", "REQ-3", "SCR-1")
+            .Set("REQ-1", "text", "A list of all").Set("REQ-2", "title", "All in one list").Read();
+
+        Assert.Equal(found, string.Join(' ', content.Search(words, type).Select(item => item.Number)));
+    }
+
     private string Filter(ProjectAddress address) => string.Join(' ', _content.Filter(address).Select(item => item.Number));
 }

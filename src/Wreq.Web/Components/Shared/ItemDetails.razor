@@ -22,6 +22,7 @@
     <p class="hint">Version @Item.Version, changed <Time Utc="Item.UpdatedAtUtc" /></p>
     <div class="actions">
       <StatusChoice @key="Item.Id" Content="Content" Item="Item" OnChanged="OnChanged" />
+      <button type="button" @onclick="OnEdit">Edit</button>
       @if (!IsReading && Content.TextsOf(Item).Any())
       {
         <a class="button" href="@(Address with { View = ProjectView.Read })">Read</a>
@@ -49,6 +50,7 @@
         {
           <li @key="link.Id">
             <a href="@Address.To(other)"><code>@other.Number</code> @other.Title</a>
+            <button type="button" class="quiet square remove" aria-label="Remove the link to @other.Number" @onclick="() => _toRemove = link"></button>
             @if (link.Suspect)
             {
               <span class="suspect">suspect: reviewed at version @link.ReviewedVersion, now @link.To.Version</span>
@@ -61,10 +63,31 @@
     {
       <p class="missing">@missing</p>
     }
+    @if (Relation.Of(Content.Workflow, Item.Type).ToList() is { Count: > 0 } relations)
+    {
+      <div class="add">
+        @foreach (var link in relations.Where(relation => !relation.IsFrom).Select(relation => relation.Link))
+        {
+          <button type="button" @key="link.Name" @onclick="() => OnAdd.InvokeAsync(link)">Add @Relation.NameOfNew(link, Content.Workflow)</button>
+        }
+        <button type="button" @onclick="() => _isLinking = true">Link an existing item</button>
+      </div>
+    }
   }
 </aside>
+@if (_isLinking && Item is not null)
+{
+  <AddLink @key="Item.Id" Content="Content" Item="Item" OnClose="CloseBoxes" OnAdded="ChangedAsync" />
+}
+@if (_toRemove is not null)
+{
+  <RemoveLink Content="Content" Link="_toRemove" OnClose="CloseBoxes" OnRemoved="ChangedAsync" />
+}
 
 @code {
+  private bool _isLinking;
+  private Link? _toRemove;
+
   [Parameter, EditorRequired]
   public ProjectContent Content { get; set; } = null!;
 
@@ -79,6 +102,13 @@
   [Parameter, EditorRequired]
   public EventCallback OnChanged { get; set; }
 
+  [Parameter, EditorRequired]
+  public EventCallback OnEdit { get; set; }
+
+  /// <summary>The user wants a new item that starts a link of this type to the selected one.</summary>
+  [Parameter, EditorRequired]
+  public EventCallback<LinkType> OnAdd { get; set; }
+
   // The texts are then beside the details already.
   private bool IsReading => Address.View == ProjectView.Read;
 
@@ -91,13 +121,17 @@
     where text is not null
     select (field, text);
 
-  // First the items that this one depends on, and then those that depend on it.
   private IEnumerable<(string Words, IEnumerable<(Item Other, Link Link)> Links)> Links(Item item) =>
-    from isFrom in new[] { true, false }
-    from type in Content.Workflow.LinkTypes
-    let links = (isFrom ? Content.LinksFrom(item) : Content.LinksTo(item)).Where(link => link.Type == type.Name).ToList()
+    from relation in Relation.Of(Content.Workflow, item.Type)
+    let links = (relation.IsFrom ? Content.LinksFrom(item) : Content.LinksTo(item)).Where(link => link.Type == relation.Link.Name).ToList()
     where links.Count > 0
-    select (
-      isFrom ? Words.OfLink(type.Name) : $"{Words.OfLink(type.Name)} this",
-      links.Select(link => (Content[isFrom ? link.To.Id : link.From.Id], link)));
+    select (relation.Name, links.Select(link => (Content[relation.IsFrom ? link.To.Id : link.From.Id], link)));
+
+  private void CloseBoxes() => (_isLinking, _toRemove) = (false, null);
+
+  private Task ChangedAsync()
+  {
+    CloseBoxes();
+    return OnChanged.InvokeAsync();
+  }
 }

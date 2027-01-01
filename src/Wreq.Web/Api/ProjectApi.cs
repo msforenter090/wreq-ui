@@ -10,16 +10,29 @@ public sealed record Workflow(IReadOnlyList<ItemType> ItemTypes, IReadOnlyList<L
 
 /// <param name="Prefix">What the numbers of its items start with, such as <c>REQ</c>.</param>
 /// <param name="Statuses">Every status that its items can have.</param>
-public sealed record ItemType(string Name, string Prefix, IReadOnlyList<Field> Fields, IReadOnlyList<string> Statuses);
+/// <param name="InitialStatus">The one that each version of an item starts with.</param>
+public sealed record ItemType(
+    string Name, string Kind, string Prefix, IReadOnlyList<Field> Fields, IReadOnlyList<string> Statuses, string InitialStatus)
+{
+    /// <summary>Its items are mostly one long text.</summary>
+    public bool IsDocument => Kind == "document";
+}
 
-public sealed record Field(string Name, string Type)
+/// <param name="Values">What can be chosen, when the field is a list.</param>
+/// <param name="Min">The least that a whole number can be. Null when there is no limit.</param>
+public sealed record Field(string Name, string Type, bool Required, IReadOnlyList<string> Values, long? Min, long? Max)
 {
     /// <summary>A text with formatting, and not only one line or a value.</summary>
     public bool IsMarkdown => Type == "markdown";
+
+    public bool IsList => Type == "enum";
+
+    public bool IsWholeNumber => Type == "integer";
 }
 
+/// <param name="SuspectOnChange">A new version of the target puts the link in doubt.</param>
 /// <param name="Required">Every item of the type <paramref name="From"/> needs such a link.</param>
-public sealed record LinkType(string Name, string From, string To, bool Required);
+public sealed record LinkType(string Name, string From, string To, bool SuspectOnChange, bool Required);
 
 public interface IProjectApi
 {

@@ -1,6 +1,6 @@
 @inject NavigationManager Navigation
 
-@* The views of a project, and beside them the selected item. *@
+@* The views of a project, and beside them the selected item, or the form for one. *@
 <div class="project">
   <div class="bar">
     <nav class="tabs" aria-label="Views">
@@ -9,29 +9,39 @@
       <a href="@(Address with { View = ProjectView.Graph })" aria-current="@(Address.View == ProjectView.Graph ? "page" : null)">3D</a>
     </nav>
     <SectionOutlet SectionName="tools" />
+    <button type="button" class="new" @onclick="AddItem" disabled="@(_draft is not null)">New item</button>
     <div class="search">
       <span role="status">@(_found is null ? null : $"{_found.Count} found")</span>
       <SearchBox Words="@(Address.Search ?? "")" OnSearch="Search" />
     </div>
   </div>
-  @switch (Address.View)
+  @if (_draft is null || !_isWide)
   {
-    case ProjectView.Map:
-      <MapView Content="Content" Found="_found" State="_map" Size="_mapSize" Selected="Address.ItemId" OnSelect="Select" />
-      break;
-    case ProjectView.Items:
-      <ItemList Content="Content" Address="Address" />
-      break;
-    case ProjectView.Graph:
-      <GraphView Content="Content" Address="Address" Found="_found" Selected="Selected" Turning="_turning" OnSelect="Select" />
-      break;
-    case ProjectView.Read:
-      <ReadingView Content="Content" Item="Selected" Address="Address" Back="Address with { View = _before }" />
-      break;
+    @switch (Address.View)
+    {
+      case ProjectView.Map:
+        <MapView Content="Content" Found="_found" State="_map" Size="_mapSize" Selected="Address.ItemId" Draft="_draft" OnSelect="Select" />
+        break;
+      case ProjectView.Items:
+        <ItemList Content="Content" Address="Address" />
+        break;
+      case ProjectView.Graph:
+        <GraphView Content="Content" Address="Address" Found="_found" Selected="Selected" Turning="_turning" OnSelect="Select" />
+        break;
+      case ProjectView.Read:
+        <ReadingView Content="Content" Item="Selected" Address="Address" Back="Address with { View = _before }" />
+        break;
+    }
   }
-  @if (Address.Item is not null)
+  @if (_draft is { } draft)
   {
-    <ItemDetails Content="Content" Item="Selected" Address="Address" OnChanged="OnChanged" />
+    <ItemForm @key="draft" Content="Content" Draft="draft" Address="Address" IsWide="_isWide" OnWide="isWide => _isWide = isWide"
+              OnChanged="OnChanged" OnSaved="item => ShowSavedAsync(draft, item)" OnClose="() => _draft = null" />
+  }
+  else if (Address.Item is not null)
+  {
+    <ItemDetails Content="Content" Item="Selected" Address="Address" OnChanged="OnChanged" OnEdit="() => Open(ItemDraft.Of(Selected!, Content.TypeOf(Selected!)))"
+                 OnAdd="link => Open(ItemDraft.New(TypeOf(link.From), Selected!.Path, link, Selected!.Id))" />
   }
 </div>
 
@@ -44,6 +54,11 @@
   private ProjectView _before = ProjectView.Map;
   private IReadOnlyList<Item>? _found;
   private (ProjectContent? Content, string? Words) _foundIn;
+
+  // The form is kept here, so that it stays open when the view beside it changes (REQ-23).
+  private ItemDraft? _draft;
+  private bool _isWide;
+  private ProjectAddress? _shown;
 
   [Parameter, EditorRequired]
   public ProjectContent Content { get; set; } = null!;
@@ -59,6 +74,7 @@
 
   protected override void OnParametersSet()
   {
+    UpdateForm();
     if (Address.View != ProjectView.Read)
     {
       _before = Address.View;
@@ -68,6 +84,46 @@
     {
       _foundIn = (Content, Address.Search);
       _found = string.IsNullOrWhiteSpace(Address.Search) ? null : Content.Search(Address.Search);
+    }
+  }
+
+  private void UpdateForm()
+  {
+    // Another item was selected. When something was typed, the user was asked before.
+    if (_shown?.Item != Address.Item)
+    {
+      _draft = null;
+    }
+    else if (_shown != Address)
+    {
+      // Who changes the view or searches wants to see it.
+      _isWide = false;
+    }
+
+    _shown = Address;
+  }
+
+  private ItemType TypeOf(string name) => Content.Workflow.ItemTypes.First(type => type.Name == name);
+
+  // It starts with what the view is limited to. Both can come from the address bar, so there may be no such type.
+  private void AddItem() => Open(ItemDraft.New(
+    Content.Workflow.ItemTypes.FirstOrDefault(type => type.Name == Address.Type) ?? Content.Workflow.ItemTypes[0], Address.Path ?? "~"));
+
+  // Long texts need space, and who reads one in full width goes on in full width (REQ-41).
+  private void Open(ItemDraft draft) => (_draft, _isWide) = (draft, draft.Type.IsDocument || Address.View == ProjectView.Read);
+
+  private async Task ShowSavedAsync(ItemDraft saved, Guid item)
+  {
+    await OnChanged.InvokeAsync();
+
+    // The user may have gone on to something else while it was on its way.
+    if (_draft == saved)
+    {
+      _draft = null;
+      if (Address.ItemId != item)
+      {
+        Select(item);
+      }
     }
   }
 

@@ -3,6 +3,7 @@ using System.Text.Json;
 namespace Wreq.Web.Api;
 
 /// <param name="Number">For people, such as <c>REQ-42</c>. Addresses use the id.</param>
+/// <param name="VersionOpen">The version has never left its initial status, so the next change of a field overwrites it.</param>
 /// <param name="Revision">Goes up with every change. A change has to say which one it is based on.</param>
 /// <param name="Fields">The fields that have a value, in the order of the workflow: texts and whole numbers.</param>
 public sealed record Item(
@@ -11,6 +12,7 @@ public sealed record Item(
     string Type,
     string Path,
     int Version,
+    bool VersionOpen,
     int Revision,
     string Status,
     IReadOnlyDictionary<string, JsonElement> Fields,
@@ -30,6 +32,21 @@ public interface IItemApi
     /// <summary>All items of a project. Those of one type are in the order of their numbers.</summary>
     Task<ApiResult<IReadOnlyList<Item>>> ListAsync(string project, CancellationToken ct);
 
+    /// <param name="fields">Texts and whole numbers. Something else is refused by the API, with a message about its field.</param>
+    /// <param name="links">The items that the new one links to, by the name of the link type.</param>
+    Task<ApiResult<Item>> CreateAsync(
+        string project,
+        string type,
+        string path,
+        IReadOnlyDictionary<string, object> fields,
+        IReadOnlyDictionary<string, IReadOnlyList<Guid>> links,
+        CancellationToken ct);
+
+    /// <param name="revision">The one that the change is based on. When the item was changed since then, nothing is stored.</param>
+    /// <param name="fields">All fields. One that is left out has no value afterwards.</param>
+    Task<ApiResult> UpdateAsync(
+        string project, Guid item, int revision, string path, IReadOnlyDictionary<string, object> fields, CancellationToken ct);
+
     /// <param name="revision">The one that the user has seen. When the item was changed since then, nothing is stored.</param>
     Task<ApiResult> ChangeStatusAsync(string project, Guid item, int revision, string status, CancellationToken ct);
 }
@@ -38,6 +55,19 @@ public sealed class ItemApi(ApiConnection api) : IItemApi
 {
     public Task<ApiResult<IReadOnlyList<Item>>> ListAsync(string project, CancellationToken ct) =>
         api.ListAsync<Item>($"{ProjectApi.PathOf(project)}/items", ct);
+
+    public Task<ApiResult<Item>> CreateAsync(
+        string project,
+        string type,
+        string path,
+        IReadOnlyDictionary<string, object> fields,
+        IReadOnlyDictionary<string, IReadOnlyList<Guid>> links,
+        CancellationToken ct) =>
+        api.PostAsync<Item>($"{ProjectApi.PathOf(project)}/items", new { type, path, fields, links }, ct);
+
+    public Task<ApiResult> UpdateAsync(
+        string project, Guid item, int revision, string path, IReadOnlyDictionary<string, object> fields, CancellationToken ct) =>
+        api.PutAsync($"{ProjectApi.PathOf(project)}/items/{item}", new { revision, path, fields }, ct);
 
     public Task<ApiResult> ChangeStatusAsync(string project, Guid item, int revision, string status, CancellationToken ct) =>
         api.PutAsync($"{ProjectApi.PathOf(project)}/items/{item}/status", new { revision, status }, ct);

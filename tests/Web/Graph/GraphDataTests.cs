@@ -114,7 +114,7 @@ public sealed class GraphDataTests
     [Fact]
     public void The_types_and_links_can_be_any()
     {
-        var workflow = new Workflow([SmallProject.Type("risk", "RSK"), SmallProject.Type("measure", "MSR")], [new("lowers", "measure", "risk", Required: false)]);
+        var workflow = new Workflow([SmallProject.Type("risk", "RSK"), SmallProject.Type("measure", "MSR")], [new("lowers", "measure", "risk", SuspectOnChange: true, Required: false)]);
 
         var graph = Read(new SmallProject(workflow).With("~/a", "RSK-1", "MSR-1").Link("lowers", "MSR-1", "RSK-1"));
 

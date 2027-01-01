@@ -1,0 +1,52 @@
+@inherits TypedField
+@inject IJSRuntime Js
+
+@* A larger text, and how it will look: in its place (REQ-19), or beside it while typing (REQ-41). *@
+<div class="field markdown">
+  <div class="caption">
+    <label for="@Id" class="@LabelClass">@Label</label>
+    @if (!IsWide)
+    {
+      <button type="button" class="quiet" aria-pressed="@(_isPreview ? "true" : "false")" aria-label="Preview of @Label" @onclick="() => _isPreview = !_isPreview">Preview</button>
+    }
+  </div>
+  <div class="sheet">
+    @* Hidden and not gone: so the cursor is still where it was, and what was typed can still be undone. *@
+    <textarea @ref="_text" id="@Id" @bind:get="Text" @bind:set="TypeAsync" @bind:event="oninput" hidden="@(_isPreview && !IsWide)"
+              aria-required="@AriaRequired" aria-invalid="@AriaInvalid" aria-describedby="@NoteId"></textarea>
+    @if (_isPreview || IsWide)
+    {
+      <div class="text preview" role="region" aria-label="How @Label will look" tabindex="0">
+        @if (string.IsNullOrWhiteSpace(Text))
+        {
+          <p class="hint">Nothing typed yet.</p>
+        }
+        else
+        {
+          <Formatted Text="@Text" />
+        }
+      </div>
+    }
+  </div>
+  <FieldNote Id="@NoteId" Messages="Messages" StoredInstead="@StoredInstead" />
+</div>
+
+@code {
+  private ElementReference _text;
+  private bool _isPreview;
+  private string? _shown;
+
+  /// <summary>There is space for the text and its preview.</summary>
+  [Parameter]
+  public bool IsWide { get; set; }
+
+  // The browser scrolls the preview with the text. It cannot know that there is more of it now.
+  protected override async Task OnAfterRenderAsync(bool firstRender)
+  {
+    if (IsWide && _shown != Text)
+    {
+      _shown = Text;
+      await Js.RunAsync("wreq.followText", _text);
+    }
+  }
+}

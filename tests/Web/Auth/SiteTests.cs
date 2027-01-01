@@ -1,7 +1,10 @@
 using System.Net;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Components.Server;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using NSubstitute;
 using Wreq.Web.Api;
 using Wreq.Web.Auth;
@@ -29,6 +32,18 @@ public sealed class SiteTests : IDisposable
         Assert.Equal(HttpStatusCode.Redirect, signedIn.StatusCode);
         Assert.Equal("/projects/WREQ?item=1&q=a%20b", TargetOf(signedIn));
         Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync(signedIn.Headers.Location, Ct)).StatusCode);
+    }
+
+    // AC-37
+    [Fact]
+    public void A_text_of_900_KB_fits_into_one_message_of_the_browser()
+    {
+        // The name of the hub is no public class of ASP.NET.
+        var hub = typeof(CircuitOptions).Assembly.GetType("Microsoft.AspNetCore.Components.Server.ComponentHub", throwOnError: true)!;
+        var options = (IOptions<HubOptions>)_site.Services.GetRequiredService(typeof(IOptions<>).MakeGenericType(typeof(HubOptions<>).MakeGenericType(hub)));
+
+        // In the message, a line end or a quotation mark takes two characters.
+        Assert.InRange(options.Value.MaximumReceiveMessageSize ?? long.MaxValue, 2 * 900_000, long.MaxValue);
     }
 
     // AC-64

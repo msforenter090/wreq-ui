@@ -30,6 +30,21 @@ public sealed class ProjectAddressTests
     [InlineData("map", null)]
     public void The_view_is_read_from_the_address(string? part, ProjectView? view) => Assert.Equal(view, ProjectAddress.ReadView(part));
 
+    // REQ-23
+    [Theory]
+    [InlineData("/projects/a%2Fb/items?q=pay&item=x", true)]
+    [InlineData("/projects/a%2Fb?item=x", true)]
+    [InlineData("/projects/a%2Fb?item=y", false)]
+    [InlineData("/projects/a%2Fb/items", false)]
+    [InlineData("/projects/a%2Fbc?item=x", false)]
+    [InlineData("/account?item=x", false)]
+    public void Another_address_can_select_the_same_item(string address, bool isSame) =>
+        Assert.Equal(isSame, new ProjectAddress("a/b") { Item = "x", Path = "~/a" }.HasSameItem(new Uri("http://localhost" + address)));
+
+    [Fact]
+    public void No_item_is_the_same_as_no_item() =>
+        Assert.True(new ProjectAddress("SHOP").HasSameItem(new Uri("http://localhost/projects/SHOP/graph?path=~")));
+
     [Fact]
     public void Anything_can_be_in_the_place_of_the_item()
     {

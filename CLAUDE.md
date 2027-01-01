@@ -28,6 +28,7 @@ What the UI must do is in the repository of wreq, in `examples/wreq-ui/seed.yaml
 | `Api` | The requests to the API, and the UI's own models of the answers |
 | `Auth` | The sign-in: cookie, session of an open page, signing out |
 | `Projects` | A project as it was read: all items and links, what is found in it, its address, and the words for the names in its workflow |
+| `Editing` | An item in a form: what was typed, and how it is compared with a change that was made elsewhere |
 | `Texts` | Markdown, made into safe HTML with Markdig |
 | `Map` | What there is to draw on the map, without drawing it |
 | `Graph` | What there is to draw in the 3D view, without drawing it |
@@ -40,7 +41,7 @@ What the UI must do is in the repository of wreq, in `examples/wreq-ui/seed.yaml
 
 - The UI repeats no rule of the API. It sends what was typed, and shows the message of the API at the field it is about. When a message has no field, change the API.
 - Pages use `IProjectApi`, `IAccountApi` and so on. An `ApiResult` has a value or an `ApiError`. That the API refuses something or does not run is no exception.
-- A page that reads something uses `Loaded`, which shows failures and "Try again". A page that sends something uses `ApiForm` with `TextField`. After a change, read the list again (ADR-6).
+- A page that reads something uses `Loaded`, which shows failures and "Try again". A page that sends something uses `ApiForm` with fields: `TextField`, `MarkdownField`, or another `FormField`. After a change, read the list again (ADR-6).
 - `ApiConnection` sends a refused request again after the user has signed in again. No page has to think of it. A new class for a part of the API uses `ApiConnection`, never `ApiClient`.
 - **The token never gets to the browser** (ADR-5): not into a page, an address, a script or a log. An open page cannot change the cookie, so it sends a ticket (`SignInTickets`).
 - How long a sign-in lasts is a rule of the API. The cookie lasts longer, and each page that is loaded asks the API.
@@ -56,7 +57,10 @@ What the UI must do is in the repository of wreq, in `examples/wreq-ui/seed.yaml
 - How the map is made is in `examples/wreq-ui/docs/drawing-a-project.md`. `ProjectMap` knows where an item belongs, `MapState` what is open, and `MapLayout` what there is to draw. Rules belong there and not into `MapView.razor`. The lines are borders in `app.css`, because only the browser knows how high a box is.
 - The 3D view: `GraphData` decides what there is and what stays bright, `GraphView.razor.js` only draws it, and `GraphView.razor` loads both the script and the library when the view is opened. An error in the script must not end the page (REQ-14). Tests see only what the script is asked for, so look at every change of it in a browser, also with the setting for less motion.
 - `lib/3d-force-graph` is unchanged from npm. A new version needs a new `LICENSES.txt`, because it contains other packages.
-- A change is sent with the revision that the user has seen. When somebody else was faster (`ApiError.IsChangedElsewhere`), read the project again and say so. `StatusChoice` shows how.
+- An input is bound with `@bind`, in a field for forms to `TypedField.Text`. With `value` and `@oninput`, or with the parameter itself, letters get lost when somebody types fast. Tests do not see that, only a browser does.
+- The form for an item (`ItemForm`) is made from the workflow. `ProjectViews` keeps its `ItemDraft`, so it stays open when the view beside it changes. When something was typed, `NavigationLock` asks before another item is selected (REQ-23), and the map must not show a click before that (`MapView.HasToAsk`).
+- `start.js` sends the text of a `textarea` only after a pause, or before the next click, because it always travels as a whole. It can have 900 KB (REQ-26), which `WebApp.MaxMessageBytes` allows.
+- A change is sent with the revision that the user has seen. When somebody else was faster (`ApiError.IsChangedElsewhere`), read the project again and say so. `StatusChoice` shows how, and `ItemDraft.GoOnFrom` for a form.
 - A color has one name in `app.css`, with a light and a dark value. `ColorTests` checks that, and that it can be read.
 - The browser refuses everything from other servers, and scripts that are not files of the UI (`AddSafetyHeaders`). So no `<script>` with code and no `onclick="..."` in a page.
 - Names of item types, fields, statuses and links are never in the code, except for the words of `derivesFrom` (REQ-28).

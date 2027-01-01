@@ -1,0 +1,45 @@
+@inject ILinkApi Links
+
+<Dialog Title="Remove a link" OnClose="OnClose">
+  <p>
+    @Content[Link.From.Id].Number <strong>@Words.Within(Link.Type)</strong> @Content[Link.To.Id].Number will not be said any more. Both items stay.
+  </p>
+  <ApiForm OnSubmit="RemoveAsync" SubmitText="Remove the link" IsDangerous="true">
+    <ChildContent />
+    <Buttons>
+      <button type="button" @onclick="OnClose" autofocus>Cancel</button>
+    </Buttons>
+  </ApiForm>
+</Dialog>
+
+@code {
+  [Parameter, EditorRequired]
+  public ProjectContent Content { get; set; } = null!;
+
+  [Parameter, EditorRequired]
+  public Link Link { get; set; } = null!;
+
+  [Parameter, EditorRequired]
+  public EventCallback OnClose { get; set; }
+
+  [Parameter, EditorRequired]
+  public EventCallback OnRemoved { get; set; }
+
+  private async Task RemoveAsync(Submission form)
+  {
+    var result = await Links.RemoveAsync(Content.Project.Key, Link.Id, CancellationToken.None);
+
+    // Not found: somebody else has removed it already. That is what the user wanted too.
+    if (result.IsSuccess || result.Error.Kind == ApiErrorKind.NotFound)
+    {
+      await OnRemoved.InvokeAsync();
+      return;
+    }
+
+    form.Error = result.Error.IsLastRequiredLink ? result.Error with { Message = WhyItStays() } : result.Error;
+  }
+
+  private string WhyItStays() =>
+    $"Not removed: this is the last link that says what the {Words.Within(Content[Link.From.Id].Type)} {Words.Within(Link.Type)}, and it needs one. "
+    + "Add another one first.";
+}

@@ -15,6 +15,12 @@ public static class WebApp
     /// <summary>How long a request to the API may take (REQ-31).</summary>
     private static readonly TimeSpan _patience = TimeSpan.FromSeconds(15);
 
+    /// <summary>
+    /// The browser sends a text in one message, and ends the connection when it is too long. A text can have 900 KB (REQ-26),
+    /// and needs more on its way, because each line end and quotation mark is written with two characters.
+    /// </summary>
+    private const int MaxMessageBytes = 2 * 1024 * 1024;
+
     public static WebApplication Create(string[] args)
     {
         // The settings are beside the program. "dotnet run" starts it in the folder of its source, where they are too.
@@ -55,7 +61,8 @@ public static class WebApp
         services.AddScoped<ILinkApi, LinkApi>();
         services.AddScoped<IProjectReader, ProjectReader>();
 
-        services.AddRazorComponents().AddInteractiveServerComponents();
+        services.AddRazorComponents().AddInteractiveServerComponents()
+            .AddHubOptions(options => options.MaximumReceiveMessageSize = MaxMessageBytes);
     }
 
     private static void Use(WebApplication app)

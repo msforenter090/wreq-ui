@@ -55,6 +55,10 @@ public sealed class ProjectContent
     public int CountSuspectLinks(Item item) =>
         LinksFrom(item).Concat(LinksTo(item)).Where(link => link.Suspect).DistinctBy(link => link.Id).Count();
 
+    /// <summary>The links that the next version of an item puts in doubt. Those that are suspect already do not count.</summary>
+    public int CountLinksToFlag(Item item) => LinksTo(item).Count(
+        link => !link.Suspect && Workflow.LinkTypes.First(type => type.Name == link.Type).SuspectOnChange);
+
     /// <summary>
     /// What still has to link to an item, such as "No acceptance criterion or screen" (REQ-10). Null when something does. Only
     /// the types at the start of a chain are checked. That their own items link to each other does not count.

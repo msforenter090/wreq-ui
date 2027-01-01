@@ -13,17 +13,24 @@ public sealed class SmallProject
 {
     public static readonly Workflow Usual = new(
         [
-            Type("requirement", "REQ", new("kind", "enum"), new("estimate", "integer"), new("text", "markdown"), new("rationale", "markdown")),
+            Type(
+                "requirement",
+                "REQ",
+                new("kind", "enum", Required: true, ["functional", "usability"], null, null),
+                new("priority", "enum", Required: false, ["must", "should"], null, null),
+                new("estimate", "integer", Required: false, [], 0, null),
+                Markdown("text"),
+                Markdown("rationale")),
             Type("acceptanceCriterion", "AC"),
             Type("screen", "SCR"),
             Type("behavioralTest", "BT"),
-            Type("decision", "ADR", new Field("context", "markdown")),
+            Type("decision", "ADR", Markdown("context")),
         ],
         [
-            new("verifies", "acceptanceCriterion", "requirement", Required: true),
-            new("implements", "screen", "requirement", Required: false),
-            new("tests", "behavioralTest", "acceptanceCriterion", Required: true),
-            new("derivesFrom", "requirement", "requirement", Required: false),
+            new("verifies", "acceptanceCriterion", "requirement", SuspectOnChange: true, Required: true),
+            new("implements", "screen", "requirement", SuspectOnChange: true, Required: false),
+            new("tests", "behavioralTest", "acceptanceCriterion", SuspectOnChange: true, Required: true),
+            new("derivesFrom", "requirement", "requirement", SuspectOnChange: true, Required: false),
         ]);
 
     private readonly Workflow _workflow;
@@ -33,7 +40,9 @@ public sealed class SmallProject
     public SmallProject(Workflow? workflow = null) => _workflow = workflow ?? Usual;
 
     public static ItemType Type(string name, string prefix, params Field[] fields) =>
-        new(name, prefix, [new Field("title", "string"), .. fields], ["draft", "in-review", "approved"]);
+        new(name, "item", prefix, [new("title", "string", Required: true, [], null, null), .. fields], ["draft", "in-review", "approved"], "draft");
+
+    public static Field Markdown(string name) => new(name, "markdown", Required: false, [], null, null);
 
     public SmallProject With(string path, params string[] numbers)
     {
@@ -41,7 +50,7 @@ public sealed class SmallProject
         {
             var type = _workflow.ItemTypes.Single(type => type.Prefix == number.Split('-')[0]).Name;
             var fields = new Dictionary<string, JsonElement> { ["title"] = JsonSerializer.SerializeToElement($"Title of {number}") };
-            _items.Add(new Item(IdOf(number), number, type, path, 1, 1, "draft", fields, new DateTime(2027, 1, 1, 8, 30, 0, DateTimeKind.Utc)));
+            _items.Add(new Item(IdOf(number), number, type, path, 1, true, 1, "draft", fields, new DateTime(2027, 1, 1, 8, 30, 0, DateTimeKind.Utc)));
         }
 
         return this;

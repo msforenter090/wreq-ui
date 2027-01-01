@@ -21,7 +21,7 @@ public sealed class ColumnsTests
     {
         var workflow = new Workflow(
             [SmallProject.Type("a", "A"), SmallProject.Type("b", "B"), SmallProject.Type("c", "C")],
-            [.. links.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(link => new LinkType(link, link[..1], link[2..3], link.EndsWith('!')))]);
+            [.. links.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(link => new LinkType(link, link[..1], link[2..3], SuspectOnChange: true, Required: link.EndsWith('!')))]);
 
         Assert.Equal(columns, string.Join(' ', Columns.Of(workflow).Select(type => type.Key + type.Value)));
     }

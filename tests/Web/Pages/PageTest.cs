@@ -22,6 +22,8 @@ public abstract class PageTest : BunitContext
 
     protected IItemApi Items { get; } = Substitute.For<IItemApi>();
 
+    protected ILinkApi Links { get; } = Substitute.For<ILinkApi>();
+
     protected IAccountApi Account { get; } = Substitute.For<IAccountApi>();
 
     protected ISignInApi SignIns { get; } = Substitute.For<ISignInApi>();
@@ -40,6 +42,7 @@ public abstract class PageTest : BunitContext
         Services.AddSingleton(Projects);
         Services.AddSingleton(Reader);
         Services.AddSingleton(Items);
+        Services.AddSingleton(Links);
         Services.AddSingleton(Account);
         Services.AddSingleton(SignIns);
         Services.AddSingleton(Session);

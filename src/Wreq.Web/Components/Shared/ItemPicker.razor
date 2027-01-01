@@ -1,0 +1,68 @@
+@* Searches an item to link to (REQ-25). A click on one takes it. *@
+<div class="picker">
+  <label for="@_id">@Label</label>
+  @* It belongs to no form. Otherwise the Enter key would save the item that is being edited. *@
+  <input @ref="_input" id="@_id" type="search" form="none" autocomplete="off" placeholder="Words of its title or text, or its number" autofocus="@IsFirst"
+         @bind="_words" @bind:event="oninput" />
+  @if (!string.IsNullOrWhiteSpace(_words))
+  {
+    var found = Content.Search(_words, Type).Where(item => !Except.Contains(item.Id)).ToList();
+    <ul>
+      @foreach (var item in found.Take(MaxShown))
+      {
+        <li @key="item.Id"><button type="button" disabled="@IsBusy" @onclick="() => TakeAsync(item)"><code>@item.Number</code> @item.Title</button></li>
+      }
+    </ul>
+    <p class="hint" role="status">@(found.Count switch
+    {
+      0 => $"There is no other {Words.Within(Type)} with these words.",
+      > MaxShown => $"{MaxShown} of {found.Count}. More words find fewer.",
+      _ => null,
+    })</p>
+  }
+</div>
+
+@code {
+  private const int MaxShown = 6;
+  private readonly string _id = $"picker-{Guid.NewGuid():N}";
+  private ElementReference _input;
+  private string _words = "";
+
+  [Parameter, EditorRequired]
+  public ProjectContent Content { get; set; } = null!;
+
+  /// <summary>The type of the items that fit.</summary>
+  [Parameter, EditorRequired]
+  public string Type { get; set; } = "";
+
+  /// <summary>Items that are not offered, because they are linked already.</summary>
+  [Parameter, EditorRequired]
+  public IReadOnlyCollection<Guid> Except { get; set; } = [];
+
+  [Parameter, EditorRequired]
+  public string Label { get; set; } = "";
+
+  [Parameter, EditorRequired]
+  public EventCallback<Guid> OnPick { get; set; }
+
+  [Parameter]
+  public bool IsBusy { get; set; }
+
+  /// <summary>The cursor is here when it appears.</summary>
+  [Parameter]
+  public bool IsFirst { get; set; }
+
+  protected override async Task OnAfterRenderAsync(bool firstRender)
+  {
+    if (firstRender && IsFirst)
+    {
+      await _input.FocusAsync();
+    }
+  }
+
+  private Task TakeAsync(Item item)
+  {
+    _words = "";
+    return OnPick.InvokeAsync(item.Id);
+  }
+}

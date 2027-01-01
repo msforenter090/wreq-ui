@@ -76,6 +76,13 @@
   [Parameter]
   public Guid? Selected { get; set; }
 
+  /// <summary>
+  /// The form beside the map. When something is typed in it, the user is asked before another item is selected. So a click
+  /// must not show its effect before the address has changed.
+  /// </summary>
+  [Parameter]
+  public ItemDraft? Draft { get; set; }
+
   [Parameter, EditorRequired]
   public EventCallback<Guid> OnSelect { get; set; }
 
@@ -143,6 +150,12 @@
   // The first click selects and opens. The second one closes, and the item stays selected (REQ-3).
   private async Task ClickAsync(Item item)
   {
+    if (HasToAsk(item))
+    {
+      await OnSelect.InvokeAsync(item.Id);
+      return;
+    }
+
     if (_selected == item.Id && Opened.IsOpen(item))
     {
       Opened.Close(item);
@@ -155,9 +168,17 @@
 
   private async Task LeadToAsync(Item item)
   {
+    if (HasToAsk(item))
+    {
+      await OnSelect.InvokeAsync(item.Id);
+      return;
+    }
+
     Show(item);
     await SelectAsync(item);
   }
+
+  private bool HasToAsk(Item item) => Draft?.IsChanged == true && item.Id != _inAddress;
 
   private void Show(Item item)
   {

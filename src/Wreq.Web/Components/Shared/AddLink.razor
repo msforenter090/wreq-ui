@@ -1,0 +1,85 @@
+@inject ILinkApi Links
+
+@* Links two items that are both there already (REQ-25). A click on the other item stores the link. *@
+<Dialog Title="@($"Link {Item.Number} with another item")" OnClose="OnClose">
+  <div class="field">
+    <label for="relation">@Item.Number</label>
+    <select id="relation" @bind="_chosen">
+      @foreach (var (at, relation) in _relations.Index())
+      {
+        <option value="@at">@Describe(relation)</option>
+      }
+    </select>
+  </div>
+  <ItemPicker Content="Content" Type="@Chosen.OtherType" Except="Linked()" Label="@Words.Of(Chosen.OtherType)" OnPick="AddAsync" IsBusy="_isBusy" IsFirst="true" />
+  @if (_error is not null)
+  {
+    <div class="problem" role="alert">
+      <p>@_error.Message</p>
+      @foreach (var message in _error.Fields?.Values.SelectMany(messages => messages) ?? [])
+      {
+        <p>@message</p>
+      }
+    </div>
+  }
+  <div class="buttons">
+    <button type="button" @onclick="OnClose">Cancel</button>
+  </div>
+</Dialog>
+
+@code {
+  private List<Relation> _relations = [];
+  private int _chosen;
+  private bool _isBusy;
+  private ApiError? _error;
+
+  [Parameter, EditorRequired]
+  public ProjectContent Content { get; set; } = null!;
+
+  [Parameter, EditorRequired]
+  public Item Item { get; set; } = null!;
+
+  [Parameter, EditorRequired]
+  public EventCallback OnClose { get; set; }
+
+  [Parameter, EditorRequired]
+  public EventCallback OnAdded { get; set; }
+
+  private Relation Chosen => _relations[_chosen];
+
+  protected override void OnInitialized() => _relations = [.. Relation.Of(Content.Workflow, Item.Type)];
+
+  // The item itself stands before the list, or is "this" in it.
+  private static string Describe(Relation relation) => relation.IsFrom ? $"{relation.Name} …" : $"… {Words.Within(relation.Link.Name)} this";
+
+  private HashSet<Guid> Linked() =>
+  [
+    Item.Id,
+    .. Chosen.IsFrom
+      ? Content.LinksFrom(Item).Where(link => link.Type == Chosen.Link.Name).Select(link => link.To.Id)
+      : Content.LinksTo(Item).Where(link => link.Type == Chosen.Link.Name).Select(link => link.From.Id),
+  ];
+
+  private async Task AddAsync(Guid other)
+  {
+    if (_isBusy)
+    {
+      return;
+    }
+
+    (_isBusy, _error) = (true, null);
+    try
+    {
+      var (from, to) = Chosen.IsFrom ? (Item.Id, other) : (other, Item.Id);
+      _error = (await Links.CreateAsync(Content.Project.Key, Chosen.Link.Name, from, to, CancellationToken.None)).Error;
+      if (_error is null)
+      {
+        await OnAdded.InvokeAsync();
+      }
+    }
+    finally
+    {
+      _isBusy = false;
+    }
+  }
+}

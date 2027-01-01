@@ -1,0 +1,229 @@
+@inject IItemApi Items
+@inject NavigationManager Navigation
+
+@* Creates or edits an item. The fields follow from the workflow (REQ-18), and the API says what is wrong with them (REQ-20). *@
+<aside class="item-form @(IsWide ? "wide" : null)" aria-label="Item form">
+  <header>
+    <h2>@(Draft.Stored is null ? $"New {Words.Within(Draft.Type.Name)}" : $"Edit {Draft.Stored.Number}")</h2>
+    <button type="button" class="quiet" @onclick="() => OnWide.InvokeAsync(!IsWide)">@(IsWide ? "Show the view beside it" : "Full width")</button>
+  </header>
+  @if (Draft.Consequence(Content) is { } consequence)
+  {
+    <p class="notice">@consequence</p>
+  }
+  <ApiForm @key="_round" OnSubmit="SaveAsync" SubmitText="@(_isOvertaken ? "Save mine over it" : "Save")">
+    <ChildContent>
+      <div class="fields">
+        @if (Draft.Stored is null)
+        {
+          <TextField Label="Type" Name="type" Options="[.. Content.Workflow.ItemTypes.Select(type => type.Name)]" WordsOf="Words.Of"
+                     Value="@Draft.Type.Name" ValueChanged="ChangeTypeAsync" IsRequired="true" />
+        }
+        <TextField Label="Path" Name="path" Value="@Draft.Path" ValueChanged="path => Draft.Path = path" StoredInstead="@Draft.StoredPathInstead"
+                   Suggestions="_paths" IsRequired="true" />
+        @foreach (var field in Draft.Type.Fields)
+        {
+          @if (field.IsMarkdown)
+          {
+            <MarkdownField @key="field.Name" Label="@Words.Of(field.Name)" Name="@NameOf(field)" IsRequired="field.Required" IsWide="IsWide"
+                           Value="@Draft[field.Name]" ValueChanged="text => Draft[field.Name] = text" StoredInstead="@Draft.StoredInstead(field.Name)" />
+          }
+          else
+          {
+            <TextField @key="field.Name" Label="@Words.Of(field.Name)" Name="@NameOf(field)" IsRequired="field.Required"
+                       Value="@Draft[field.Name]" ValueChanged="text => Draft[field.Name] = text" StoredInstead="@Draft.StoredInstead(field.Name)"
+                       Options="@(field.IsList ? field.Values : null)" Nothing="@NothingIn(field)" Hint="@LimitsOf(field)"
+                       IsShort="field.IsList || field.IsWholeNumber" IsFirst="field.Name == Item.TitleField" />
+          }
+        }
+        @if (Draft.Stored is null)
+        {
+          @foreach (var link in Relation.Of(Content.Workflow, Draft.Type.Name).Where(relation => relation.IsFrom).Select(relation => relation.Link))
+          {
+            <LinksField @key="link.Name" Label="@Words.OfLink(link.Name)" Name="@($"links.{link.Name}")" IsRequired="link.Required" Content="Content" Link="link"
+                        Targets="Draft.LinksOf(link)" OnAdd="item => Draft.Add(link, item)" OnRemove="item => Draft.Remove(link, item)" />
+          }
+        }
+      </div>
+      <p class="hint">Fields with a star are required.</p>
+    </ChildContent>
+    <Buttons>
+      @if (_isOvertaken)
+      {
+        <button type="button" @onclick="StartAgain">Drop mine, load the stored text</button>
+      }
+      <button type="button" @onclick="CancelAsync">Cancel</button>
+    </Buttons>
+  </ApiForm>
+</aside>
+<NavigationLock OnBeforeInternalNavigation="AskFirst" ConfirmExternalNavigation="HasChanges" />
+@if (_isAsking)
+{
+  <Dialog Title="Drop your changes?" OnClose="KeepEditing">
+    <p>What you have typed for @(Draft.Stored?.Number ?? "the new item") is not saved yet.</p>
+    <div class="buttons">
+      <button type="button" class="main" @onclick="KeepEditing" autofocus>Keep editing</button>
+      <button type="button" class="danger" @onclick="DropAsync">Drop the changes</button>
+    </div>
+  </Dialog>
+}
+
+@code {
+  private IReadOnlyList<string> _paths = [];
+  private ProjectContent? _shown;
+  private bool _isAsking;
+  private bool _isDone;
+
+  // Somebody else has changed the item, so the user has to decide what counts (REQ-22).
+  private bool _isOvertaken;
+
+  // Where the user wanted to go when they were asked. Null when they only wanted to close the form.
+  private string? _target;
+
+  // Another number makes the form anew, and with it the messages of the API are gone.
+  private int _round;
+
+  [Parameter, EditorRequired]
+  public ProjectContent Content { get; set; } = null!;
+
+  /// <summary>It is not kept here, because a map beside the form has to know whether something was typed.</summary>
+  [Parameter, EditorRequired]
+  public ItemDraft Draft { get; set; } = null!;
+
+  [Parameter, EditorRequired]
+  public ProjectAddress Address { get; set; } = null!;
+
+  [Parameter, EditorRequired]
+  public bool IsWide { get; set; }
+
+  [Parameter, EditorRequired]
+  public EventCallback<bool> OnWide { get; set; }
+
+  /// <summary>The item was changed elsewhere, so the project has to be read again.</summary>
+  [Parameter, EditorRequired]
+  public EventCallback OnChanged { get; set; }
+
+  /// <summary>The item with this id was stored.</summary>
+  [Parameter, EditorRequired]
+  public EventCallback<Guid> OnSaved { get; set; }
+
+  [Parameter, EditorRequired]
+  public EventCallback OnClose { get; set; }
+
+  private bool HasChanges => !_isDone && Draft.IsChanged;
+
+  protected override void OnParametersSet()
+  {
+    if (_shown == Content)
+    {
+      return;
+    }
+
+    _shown = Content;
+    _paths = [.. Content.Items.Select(item => item.Path).Distinct().Order(StringComparer.Ordinal)];
+
+    // After saving, the form is only here until the item is shown.
+    if (!_isDone && Draft.Stored is { } stored && Content.Find(stored.Id) is { } now && now.Revision != stored.Revision)
+    {
+      Draft.GoOnFrom(now);
+    }
+  }
+
+  private static string NameOf(Field field) => $"fields.{field.Name}";
+
+  // A required field has to be chosen by the user, and not by chance because it is the first in the list.
+  private string? NothingIn(Field field) => field.Required ? (Draft[field.Name] == "" ? "Choose one" : null) : "None";
+
+  private static string? LimitsOf(Field field) => (field.Min, field.Max) switch
+  {
+    (null, null) => field.IsWholeNumber ? "A whole number" : null,
+    ({ } min, null) => $"{min} or more",
+    (null, { } max) => $"{max} or less",
+    ({ } min, { } max) => $"{min} to {max}",
+  };
+
+  private async Task ChangeTypeAsync(string name)
+  {
+    Draft.Type = Content.Workflow.ItemTypes.Single(type => type.Name == name);
+    if (Draft.Type.IsDocument && !IsWide)
+    {
+      await OnWide.InvokeAsync(true);
+    }
+  }
+
+  // It is not cancelled when the user closes the form meanwhile: it may be stored already, and then has to be shown.
+  private async Task SaveAsync(Submission form)
+  {
+    var project = Content.Project.Key;
+    if (Draft.Stored is not { } stored)
+    {
+      var created = await Items.CreateAsync(
+        project, Draft.Type.Name, Draft.Path, Draft.Values(), Draft.Links(Content.Workflow), CancellationToken.None);
+      await FinishAsync(form, created, created.IsSuccess ? created.Value.Id : default);
+      return;
+    }
+
+    var result = await Items.UpdateAsync(project, stored.Id, stored.Revision, Draft.Path, Draft.Values(), CancellationToken.None);
+    if (result.Error?.IsChangedElsewhere != true)
+    {
+      await FinishAsync(form, result, stored.Id);
+      return;
+    }
+
+    _isOvertaken = true;
+    form.Error = new ApiError(
+      ApiErrorKind.Refused,
+      "This item was changed elsewhere in the meantime, so nothing was stored yet. Where both have changed the same field, the stored text is below yours.");
+    await OnChanged.InvokeAsync();
+  }
+
+  private async Task FinishAsync(Submission form, ApiResult result, Guid item)
+  {
+    form.Error = result.Error;
+    if (result.IsSuccess)
+    {
+      _isDone = true;
+      await OnSaved.InvokeAsync(item);
+    }
+  }
+
+  private void StartAgain()
+  {
+    Draft.StartAgain();
+    _isOvertaken = false;
+    _round++;
+  }
+
+  private async Task CancelAsync()
+  {
+    _target = null;
+    _isAsking = HasChanges;
+    if (!_isAsking)
+    {
+      await OnClose.InvokeAsync();
+    }
+  }
+
+  // The view, the search and the limits can change beside the form (REQ-23).
+  private void AskFirst(LocationChangingContext change)
+  {
+    if (HasChanges && !Address.HasSameItem(Navigation.ToAbsoluteUri(change.TargetLocation)))
+    {
+      change.PreventNavigation();
+      _target = change.TargetLocation;
+      _isAsking = true;
+    }
+  }
+
+  private void KeepEditing() => _isAsking = false;
+
+  private async Task DropAsync()
+  {
+    _isDone = true;
+    await OnClose.InvokeAsync();
+    if (_target is not null)
+    {
+      Navigation.NavigateTo(_target);
+    }
+  }
+}

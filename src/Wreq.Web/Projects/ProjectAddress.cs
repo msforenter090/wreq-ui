@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.WebUtilities;
+
 namespace Wreq.Web.Projects;
 
 public enum ProjectView
@@ -48,6 +50,14 @@ public sealed record ProjectAddress(string Key)
     };
 
     public ProjectAddress To(Api.Item item) => this with { Item = item.Id.ToString() };
+
+    /// <summary>Whether an address leads to this project too, and selects the same item or also none.</summary>
+    public bool HasSameItem(Uri address)
+    {
+        var project = new ProjectAddress(Key).ToString();
+        return (address.AbsolutePath == project || address.AbsolutePath.StartsWith(project + "/", StringComparison.Ordinal))
+            && QueryHelpers.ParseQuery(address.Query).GetValueOrDefault("item").ToString() == (Item ?? "");
+    }
 
     public override string ToString()
     {

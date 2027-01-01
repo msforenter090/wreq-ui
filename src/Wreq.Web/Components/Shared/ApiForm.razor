@@ -1,32 +1,37 @@
 @implements IDisposable
+@inject IJSRuntime Js
 
 @* A form that sends something to the API, and shows at each field what the API says about it. *@
-<form @onsubmit="SubmitAsync" novalidate>
+<form @ref="_form" @onsubmit="SubmitAsync" novalidate>
   <CascadingValue Value="this" IsFixed="true">
     <CascadingValue Value="_error">
       @ChildContent
     </CascadingValue>
   </CascadingValue>
-  @if (_error is not null)
-  {
-    <div class="problem" role="alert">
-      <p>@_error.Message</p>
-      @foreach (var message in WithoutField(_error))
-      {
-        <p>@message</p>
-      }
+  <div class="foot">
+    @if (_error is not null)
+    {
+      <div class="problem" role="alert">
+        <p>@_error.Message</p>
+        @foreach (var message in WithoutField(_error))
+        {
+          <p>@message</p>
+        }
+      </div>
+    }
+    <div class="buttons">
+      <button type="submit" class="@(IsDangerous ? "danger" : "main")" disabled="@(_isBusy || IsBlocked)">@SubmitText</button>
+      @Buttons
     </div>
-  }
-  <div class="buttons">
-    <button type="submit" class="@(IsDangerous ? "danger" : "main")" disabled="@(_isBusy || IsBlocked)">@SubmitText</button>
-    @Buttons
   </div>
 </form>
 
 @code {
-  private readonly List<TextField> _fields = [];
+  private readonly List<FormField> _fields = [];
   private readonly CancellationTokenSource _gone = new();
+  private ElementReference _form;
   private ApiError? _error;
+  private ApiError? _shown;
   private bool _isBusy;
 
   [Parameter, EditorRequired]
@@ -48,14 +53,27 @@
   [Parameter]
   public RenderFragment? Buttons { get; set; }
 
-  public void Add(TextField field) => _fields.Add(field);
+  public void Add(FormField field) => _fields.Add(field);
 
-  public void Remove(TextField field) => _fields.Remove(field);
+  public void Remove(FormField field) => _fields.Remove(field);
 
   public void Dispose()
   {
     _gone.Cancel();
     _gone.Dispose();
+  }
+
+  // In a long form, the field that the message is about can be out of sight.
+  protected override async Task OnAfterRenderAsync(bool firstRender)
+  {
+    if (_shown != _error)
+    {
+      _shown = _error;
+      if (_error is not null)
+      {
+        await Js.RunAsync("wreq.showMessage", _form);
+      }
+    }
   }
 
   private async Task SubmitAsync()

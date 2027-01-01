@@ -138,7 +138,7 @@ public sealed class MapLayoutTests
     [Fact]
     public void An_item_that_derives_from_one_beside_another_item_is_in_the_row()
     {
-        var workflow = SmallProject.Usual with { LinkTypes = [.. SmallProject.Usual.LinkTypes, new("extends", "screen", "screen", Required: false)] };
+        var workflow = SmallProject.Usual with { LinkTypes = [.. SmallProject.Usual.LinkTypes, new("extends", "screen", "screen", SuspectOnChange: true, Required: false)] };
         var map = new SmallProject(workflow).With("~", "REQ-1", "SCR-1", "SCR-2", "SCR-3")
             .Link("implements", "SCR-1", "REQ-1").Link("extends", "SCR-2", "SCR-1").Link("extends", "SCR-3", "SCR-2").Link("extends", "SCR-1", "SCR-3").Map();
         _state.Toggle("~");
@@ -150,7 +150,7 @@ public sealed class MapLayoutTests
     [Fact]
     public void Two_links_between_the_same_items_make_one_box()
     {
-        var workflow = SmallProject.Usual with { LinkTypes = [.. SmallProject.Usual.LinkTypes, new("mentions", "screen", "requirement", Required: false)] };
+        var workflow = SmallProject.Usual with { LinkTypes = [.. SmallProject.Usual.LinkTypes, new("mentions", "screen", "requirement", SuspectOnChange: true, Required: false)] };
         var map = new SmallProject(workflow).With("~", "REQ-1", "SCR-1")
             .Link("implements", "SCR-1", "REQ-1").Link("mentions", "SCR-1", "REQ-1", suspect: true).Map();
         _state.Toggle("~");
@@ -178,11 +178,11 @@ public sealed class MapLayoutTests
         var workflow = new Workflow(
             [SmallProject.Type("probe", "P"), SmallProject.Type("risk", "R"), SmallProject.Type("measure", "M"), SmallProject.Type("note", "N")],
             [
-                new("checks", "probe", "measure", Required: false),
-                new("finds", "probe", "risk", Required: false),
-                new("reduces", "measure", "risk", Required: true),
-                new("replaces", "measure", "measure", Required: false),
-                new("contradicts", "measure", "measure", Required: false),
+                new("checks", "probe", "measure", SuspectOnChange: true, Required: false),
+                new("finds", "probe", "risk", SuspectOnChange: true, Required: false),
+                new("reduces", "measure", "risk", SuspectOnChange: true, Required: true),
+                new("replaces", "measure", "measure", SuspectOnChange: true, Required: false),
+                new("contradicts", "measure", "measure", SuspectOnChange: true, Required: false),
             ]);
         var map = new SmallProject(workflow).With("~", "P-1", "P-2", "R-1", "M-1", "M-2", "M-3", "N-1")
             .Link("reduces", "M-1", "R-1").Link("replaces", "M-1", "M-2").Link("checks", "P-1", "M-1").Link("finds", "P-2", "R-1")
@@ -201,7 +201,7 @@ public sealed class MapLayoutTests
     {
         var workflow = new Workflow(
             [SmallProject.Type("a", "A"), SmallProject.Type("b", "B"), SmallProject.Type("c", "C")],
-            [new("toB", "a", "b", Required: true), new("toC", "b", "c", Required: true), new("toA", "c", "a", Required: false)]);
+            [new("toB", "a", "b", SuspectOnChange: true, Required: true), new("toC", "b", "c", SuspectOnChange: true, Required: true), new("toA", "c", "a", SuspectOnChange: true, Required: false)]);
         var map = new SmallProject(workflow).With("~", "A-1", "B-1", "C-1")
             .Link("toB", "A-1", "B-1").Link("toC", "B-1", "C-1").Link("toA", "C-1", "A-1", suspect: true).Map();
         Assert.Equal(1, MapLayout.Of(map, _state).Paths.Single().Hidden!.Suspect);

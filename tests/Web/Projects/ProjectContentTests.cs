@@ -27,7 +27,7 @@ public sealed class ProjectContentTests
     {
         var workflow = new Workflow(
             [SmallProject.Type("a", "A"), SmallProject.Type("bType", "B"), SmallProject.Type("cType", "C"), SmallProject.Type("dType", "D")],
-            [.. links.Split(' ').Index().Select(link => new LinkType($"link{link.Index}", NameOf(link.Item[0]), NameOf(link.Item[2]), Required: false))]);
+            [.. links.Split(' ').Index().Select(link => new LinkType($"link{link.Index}", NameOf(link.Item[0]), NameOf(link.Item[2]), SuspectOnChange: true, Required: false))]);
         var content = new SmallProject(workflow).With("~", "A-1").Read();
 
         Assert.Equal(missing, content.MissingAt(content.Items[0]));
