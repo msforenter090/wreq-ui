@@ -4,6 +4,14 @@ The web UI of wreq: Blazor pages that run on the server. The API is in the repos
 
 What the UI must do is in the repository of wreq, in `examples/wreq-ui/seed.yaml` and `examples/wreq-ui/requirements/`; decisions are there too (`ADR-…`). Read the requirement before you change the code. `status: approved` means agreed and built. A path with `planned` means wanted, but not now.
 
+## This branch
+
+`main-v2` is the second version of the web UI. The first one is on `main`. On 31 December 2026 a second agent wrote this one again from the beginning, as a trial: from the requirements, decisions and advice in wreq, and without the code of the first version. Its commits were then copied here, on top of the first commit of `main`. `README.md` has the whole story.
+
+- **Never merge `main`, `main-v2` or a later `main-v3` into one another**, in any direction, and no branch of one version into another version. They are different programs that have only their first commit in common.
+- A branch for a change starts from `main-v2` and goes back to it. GitHub suggests `main` as the base of a pull request: it has to be `main-v2`.
+- This branch belongs to `main-v2` of `wreq`. Where this file or the README speaks of `wreq`, that branch is meant.
+
 ## Rules of the author
 
 - A question or an agreement is not yet the order to build something. Say what you would do, and ask.

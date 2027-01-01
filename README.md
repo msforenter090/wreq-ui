@@ -2,7 +2,19 @@
 
 The web UI of [wreq](https://github.com/msforenter090/wreq), which keeps the requirements of software projects under control. It is a program of its own and uses only the API of wreq.
 
-**State:** being built. Signing in, the account with the tokens for AI agents, and the list of projects work. The items of a project can be seen as a map, a list or a tree in 3D, searched and read, and their status can be changed. The forms to create and edit items follow. What the UI has to do is in the repository of wreq, in [`examples/wreq-ui`](https://github.com/msforenter090/wreq/tree/master/examples/wreq-ui).
+**State:** being built. Signing in, the account with the tokens for AI agents, and the list of projects work. The items of a project can be seen as a map, a list or a tree in 3D, searched and read, and their status can be changed. The forms to create and edit items follow. What the UI has to do is in the repository of wreq, in [`examples/wreq-ui`](https://github.com/msforenter090/wreq/tree/main-v2/examples/wreq-ui).
+
+## This branch
+
+`main-v2` is the second version of the web UI, written again from the beginning. It came to be like this:
+
+1. The first version is on the branch `main`. An AI agent built it together with the author, one step at a time. The requirements and decisions for it were kept in wreq itself.
+2. On 31 December 2026 a second agent was asked to build wreq and its web UI again. It was a trial: how does a new agent do when it starts with better conditions? It worked from what was written in wreq, which was the requirements, the decisions and the advice of the first agent, and from written answers to its questions. It was told not to look at the code of the first version. The requirements were corrected first, and the API was allowed to change.
+3. The second agent worked in repositories of its own. On 1 January 2027 its commits were copied to this one, one by one, on top of the first commit of `main`. That first commit already has a small UI of the first version, which the next commit replaces.
+
+**The main branches are never merged into one another.** `main` is version 1, `main-v2` is version 2, and a next one would be `main-v3`. They have only the first commit in common, and are different programs for the same purpose.
+
+A change of this version starts from `main-v2` and goes back to `main-v2`. GitHub suggests `main` for a pull request, so choose `main-v2` as its base. The branch `main-v2` of [wreq](https://github.com/msforenter090/wreq/tree/main-v2) belongs to this one.
 
 ## What has to be installed
 
