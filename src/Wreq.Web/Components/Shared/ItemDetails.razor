@@ -46,7 +46,13 @@
             <button type="button" class="quiet square remove" aria-label="Remove the link to @other.Number" @onclick="() => _toRemove = link"></button>
             @if (link.Suspect)
             {
-              <span class="suspect">suspect: reviewed at version @link.ReviewedVersion, now @link.To.Version</span>
+              <span class="suspect">
+                suspect: reviewed at version @link.ReviewedVersion, now @link.To.Version
+                @if (Address.View != ProjectView.Review || Address.LinkId != link.Id)
+                {
+                  <a href="@Address.ToReviewOf(link)" aria-label="Review the link to @other.Number">Review</a>
+                }
+              </span>
             }
           </li>
         }

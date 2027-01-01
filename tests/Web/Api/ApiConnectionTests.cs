@@ -132,6 +132,7 @@ public sealed class ApiConnectionTests
             .Answer(HttpStatusCode.OK, $$"""{ "id": "{{id}}" }""")
             .Answer(HttpStatusCode.Created, $$"""{ "id": "{{id}}", "type": "verifies", "from": { "id": "{{other}}", "version": 1 }, "to": { "id": "{{id}}", "version": 2 }, "suspect": false, "reviewedVersion": 2 }""")
             .Answer(HttpStatusCode.NoContent)
+            .Answer(HttpStatusCode.OK, $$"""{ "id": "{{id}}", "type": "verifies", "suspect": false, "reviewedVersion": 3 }""")
             .Answer(HttpStatusCode.OK, $$"""{ "items": [{ "version": 1, "status": "approved", "open": false, "createdAtUtc": "2027-01-01T08:30:00Z", "createdBy": { "id": "{{other}}", "name": "Ana" } }] }""")
             .Answer(HttpStatusCode.OK, $$"""{ "version": 1, "status": "approved", "open": false, "createdAtUtc": "2027-01-01T08:30:00Z", "createdBy": { "id": "{{other}}", "name": "Ana" }, "fields": { "title": "Pay", "estimate": 3 } }""")
             .Answer(HttpStatusCode.OK, $$"""{ "items": [{ "version": 1, "from": "draft", "to": "approved", "changedAtUtc": "2027-01-01T09:30:00Z", "changedBy": { "id": "{{other}}", "name": "Ben" } }] }""")
@@ -168,6 +169,7 @@ public sealed class ApiConnectionTests
         Assert.True((await items.UpdateAsync("a b", id, 5, "~/b", new Dictionary<string, object> { ["title"] = "Pay", ["estimate"] = 4L, ["kind"] = "x" }, Ct)).IsSuccess);
         Assert.True((await links.CreateAsync("a b", "verifies", other, id, Ct)).IsSuccess);
         Assert.True((await links.RemoveAsync("a b", id, Ct)).IsSuccess);
+        Assert.True((await links.ReviewAsync("a b", id, 3, Ct)).IsSuccess);
         Assert.Equal(new ItemVersion(1, "approved", new(2027, 1, 1, 8, 30, 0), new("Ana")), Assert.Single((await history.ListVersionsAsync("a b", id, Ct)).Value));
         var version = (await history.GetVersionAsync("a b", id, 1, Ct)).Value;
         Assert.Equal((1, "Pay", "3", null), (version.Version, version.Fields.TextOf("title"), version.Fields.TextOf("estimate"), version.Fields.TextOf("text")));
@@ -195,6 +197,7 @@ public sealed class ApiConnectionTests
                 $$$"""PUT v1/projects/a%20b/items/{{{id}}} Bearer old-token {"revision":5,"path":"~/b","fields":{"title":"Pay","estimate":4,"kind":"x"}}""",
                 $$"""POST v1/projects/a%20b/links Bearer old-token {"type":"verifies","from":"{{other}}","to":"{{id}}"}""",
                 $"DELETE v1/projects/a%20b/links/{id} Bearer old-token",
+                $$"""PUT v1/projects/a%20b/links/{{id}}/review Bearer old-token {"version":3}""",
                 $"GET v1/projects/a%20b/items/{id}/versions Bearer old-token",
                 $"GET v1/projects/a%20b/items/{id}/versions/1 Bearer old-token",
                 $"GET v1/projects/a%20b/items/{id}/status-changes Bearer old-token",

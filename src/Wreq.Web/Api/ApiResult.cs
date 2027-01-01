@@ -22,7 +22,11 @@ public sealed record ApiError(
     ApiErrorKind Kind, string Message, string? Code = null, IReadOnlyDictionary<string, string[]>? Fields = null)
 {
     /// <summary>Somebody else has changed the item since the user has seen it, so nothing was stored.</summary>
-    public bool IsChangedElsewhere => Code is "item.staleRevision" or "item.concurrentUpdate";
+    public bool IsChangedElsewhere => Code
+        is "item.staleRevision" or "item.concurrentUpdate" or "link.staleReview" or "link.concurrentUpdate";
+
+    /// <summary>A link cannot be confirmed while the item it points to is still being changed.</summary>
+    public bool IsTargetNotReady => Code == "link.targetNotReady";
 
     /// <summary>An item has to keep its last link of this type.</summary>
     public bool IsLastRequiredLink => Code == "link.required";

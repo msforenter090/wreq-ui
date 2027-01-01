@@ -16,6 +16,9 @@ public enum ProjectView
 
     /// <summary>The versions of one item. It leads back to the view before too.</summary>
     History,
+
+    /// <summary>The suspect links, and what has changed at the end of one of them.</summary>
+    Review,
 }
 
 /// <summary>
@@ -52,6 +55,11 @@ public sealed record ProjectAddress(string Key)
     /// <summary>In the history: the version that is read in full, instead of comparing two.</summary>
     public int? Version { get; init; }
 
+    /// <summary>In the review: the id of the link that is open. Without it, one that belongs to the selected item, or the first one.</summary>
+    public string? Link { get; init; }
+
+    public Guid? LinkId => Guid.TryParse(Link, out var id) ? id : null;
+
     /// <summary>The view is about the selected item only, and was opened from another one.</summary>
     public bool IsAboutOneItem => View is ProjectView.Read or ProjectView.History;
 
@@ -63,6 +71,7 @@ public sealed record ProjectAddress(string Key)
         "3d" => ProjectView.Graph,
         "read" => ProjectView.Read,
         "history" => ProjectView.History,
+        "review" => ProjectView.Review,
         _ => null,
     };
 
@@ -74,6 +83,9 @@ public sealed record ProjectAddress(string Key)
 
     /// <summary>The same view with another item, which has versions of its own.</summary>
     public ProjectAddress To(Guid item) => this with { Item = item.ToString(), FromVersion = null, ToVersion = null, Version = null };
+
+    /// <summary>The review of a link, with the item beside that may not fit any more.</summary>
+    public ProjectAddress ToReviewOf(Api.Link link) => To(link.From.Id) with { View = ProjectView.Review, Link = link.Id.ToString() };
 
     /// <summary>Whether an address leads to this project too, and selects the same item or also none.</summary>
     public bool HasSameItem(Uri address)
@@ -92,12 +104,14 @@ public sealed record ProjectAddress(string Key)
             ProjectView.Graph => "/3d",
             ProjectView.Read => "/read",
             ProjectView.History => "/history",
+            ProjectView.Review => "/review",
             var other => throw new InvalidOperationException($"Unknown view: {other}"),
         };
         (string Name, string? Value)[] parts =
         [
             ("path", Path), ("type", Type), ("unlinked", Unlinked ? "true" : null), ("q", Search), ("item", Item),
             ("from", VersionText(FromVersion)), ("to", VersionText(ToVersion)), ("version", VersionText(Version)),
+            ("link", View == ProjectView.Review ? Link : null),
         ];
         var query = string.Join('&', from part in parts where !string.IsNullOrEmpty(part.Value) select $"{part.Name}={Escape(part.Value)}");
         return $"/projects/{Uri.EscapeDataString(Key)}{view}{(query.Length > 0 ? "?" : null)}{query}";

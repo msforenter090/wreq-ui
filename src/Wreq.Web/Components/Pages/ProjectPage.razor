@@ -52,6 +52,9 @@
   [SupplyParameterFromQuery]
   private string? Version { get; set; }
 
+  [SupplyParameterFromQuery]
+  private string? Link { get; set; }
+
   protected override void OnParametersSet()
   {
     if (ProjectAddress.ReadView(View) is null)
@@ -76,6 +79,7 @@
     FromVersion = ProjectAddress.ReadVersion(FromVersion),
     ToVersion = ProjectAddress.ReadVersion(ToVersion),
     Version = ProjectAddress.ReadVersion(Version),
+    Link = Link,
   };
 
   private async Task<ApiResult<ProjectContent>> ReadAsync(CancellationToken ct)

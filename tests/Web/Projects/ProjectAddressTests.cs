@@ -1,3 +1,4 @@
+using Wreq.Web.Api;
 using Wreq.Web.Projects;
 
 namespace Wreq.Web.Tests.Projects;
@@ -28,6 +29,7 @@ public sealed class ProjectAddressTests
     [InlineData("items", ProjectView.Items)]
     [InlineData("Read", ProjectView.Read)]
     [InlineData("history", ProjectView.History)]
+    [InlineData("review", ProjectView.Review)]
     [InlineData("map", null)]
     public void The_view_is_read_from_the_address(string? part, ProjectView? view) => Assert.Equal(view, ProjectAddress.ReadView(part));
 
@@ -41,6 +43,19 @@ public sealed class ProjectAddressTests
         Assert.Equal("/projects/SHOP/history?item=x&version=2", (address with { FromVersion = null, ToVersion = null, Version = 2 }).ToString());
         Assert.Equal("/projects/SHOP/items?item=x", (address with { View = ProjectView.Items, Version = 2 }).ToString());
         Assert.Equal($"/projects/SHOP/history?item={Guid.Empty}", (address with { Version = 2 }).To(Guid.Empty).ToString());
+    }
+
+    // REQ-35
+    [Fact]
+    public void The_link_is_only_in_the_address_of_the_review()
+    {
+        var link = new Link(Guid.NewGuid(), "verifies", new(Guid.NewGuid(), 1), new(Guid.NewGuid(), 2), true, 1);
+        var address = new ProjectAddress("SHOP") { View = ProjectView.History, Search = "x", Version = 2 }.ToReviewOf(link);
+
+        Assert.Equal($"/projects/SHOP/review?q=x&item={link.From.Id}&link={link.Id}", address.ToString());
+        Assert.Equal($"/projects/SHOP/review?q=x&item={link.To.Id}&link={link.Id}", address.To(link.To.Id).ToString());
+        Assert.Equal($"/projects/SHOP?q=x&item={link.From.Id}", (address with { View = ProjectView.Map }).ToString());
+        Assert.Null((address with { Link = "nothing" }).LinkId);
     }
 
     [Theory]

@@ -19,6 +19,9 @@ public sealed class ProjectContent
 
     public IReadOnlyList<Link> Links { get; }
 
+    /// <summary>Those that have to be reviewed. They are in the order of the items that have changed, and then of those that link to them.</summary>
+    public IReadOnlyList<Link> SuspectLinks { get; }
+
     public ProjectContent(Project project, Workflow workflow, IReadOnlyList<Item> items, IReadOnlyList<Link> links)
     {
         var order = workflow.ItemTypes.Index().ToDictionary(type => type.Item.Name, type => type.Index);
@@ -29,6 +32,8 @@ public sealed class ProjectContent
 
         // The links are read after the items. So one of them can belong to an item that was not there yet.
         Links = [.. links.Where(link => _items.ContainsKey(link.From.Id) && _items.ContainsKey(link.To.Id))];
+        var place = Items.Index().ToDictionary(item => item.Item.Id, item => item.Index);
+        SuspectLinks = [.. Links.Where(link => link.Suspect).OrderBy(link => place[link.To.Id]).ThenBy(link => place[link.From.Id])];
         _linksFrom = Links.ToLookup(link => link.From.Id);
         _linksTo = Links.ToLookup(link => link.To.Id);
         _missing = (

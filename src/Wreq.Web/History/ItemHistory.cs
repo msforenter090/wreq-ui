@@ -23,6 +23,8 @@ public interface IHistoryReader
 {
     /// <param name="address">Names the versions. Without any, the last change is shown: the newest version and the one before.</param>
     Task<ApiResult<ItemHistory>> ReadAsync(ProjectAddress address, Item item, ItemType type, CancellationToken ct);
+
+    Task<ApiResult<Comparison>> CompareAsync(string project, Item item, ItemType type, int from, int to, CancellationToken ct);
 }
 
 public sealed class HistoryReader(IHistoryApi api) : IHistoryReader
@@ -51,14 +53,17 @@ public sealed class HistoryReader(IHistoryApi api) : IHistoryReader
             return history with { Unknown = unknown };
         }
 
-        var contents = await Task.WhenAll(wanted.Select(number => api.GetVersionAsync(address.Key, item.Id, number, ct)));
-        if (contents.FirstOrDefault(content => !content.IsSuccess)?.Error is { } failure)
-        {
-            return failure;
-        }
+        return wanted.Length == 1
+            ? (await api.GetVersionAsync(address.Key, item.Id, wanted[0], ct)).Select(content => history with { Full = content })
+            : (await CompareAsync(address.Key, item, type, wanted[0], wanted[1], ct)).Select(comparison => history with { Comparison = comparison });
+    }
 
-        return contents.Length == 1
-            ? history with { Full = contents[0].Value }
-            : history with { Comparison = Comparison.Of(type, contents[0].Value, contents[1].Value) };
+    public async Task<ApiResult<Comparison>> CompareAsync(
+        string project, Item item, ItemType type, int from, int to, CancellationToken ct)
+    {
+        var contents = await Task.WhenAll(api.GetVersionAsync(project, item.Id, from, ct), api.GetVersionAsync(project, item.Id, to, ct));
+        return contents.FirstOrDefault(content => !content.IsSuccess)?.Error is { } error
+            ? error
+            : Comparison.Of(type, contents[0].Value, contents[1].Value);
     }
 }

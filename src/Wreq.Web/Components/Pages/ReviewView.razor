@@ -1,0 +1,194 @@
+@inject IHistoryReader Reader
+@inject ILinkApi Links
+@inject NavigationManager Navigation
+
+@* The suspect links, and what has changed at the end of one of them since it was reviewed (REQ-35). The details beside it have
+   the item that links there. *@
+<div class="review">
+  @if (Content.SuspectLinks.Count == 0)
+  {
+    <h2 @ref="_title" tabindex="-1">Nothing to review</h2>
+    <p>No link of this project is suspect.</p>
+  }
+  else
+  {
+    <div class="sides">
+      <nav class="suspects" aria-label="Suspect links">
+        @if (_list.Links.Count == 0)
+        {
+          <p>No suspect link belongs to what was found.</p>
+        }
+        <ol>
+          @foreach (var links in _list.Links.GroupBy(link => link.To.Id))
+          {
+            var target = Content[links.Key];
+            <li @key="target.Id">
+              <a href="@(Address.ToReviewOf(links.First()) with { Item = target.Id.ToString() })"><code>@target.Number</code> @target.Title</a>
+              <p class="hint">version @target.Version, @target.Status</p>
+              <ul>
+                @foreach (var link in links)
+                {
+                  var item = Content[link.From.Id];
+                  <li @key="link.Id">
+                    <span class="hint">@Words.OfLink(link.Type)</span>
+                    <a href="@Address.ToReviewOf(link)" aria-current="@(link.Id == _list.Open?.Id ? "true" : null)"><code>@item.Number</code> @item.Title</a>
+                  </li>
+                }
+              </ul>
+            </li>
+          }
+        </ol>
+      </nav>
+      <div>
+        @if (Shown is { } shown)
+        {
+          var (item, target) = (Content[shown.From.Id], Content[shown.To.Id]);
+          <h2 @ref="_title" tabindex="-1">@item.Number @Words.Within(shown.Type) @target.Number</h2>
+          @if (!shown.Suspect)
+          {
+            <p>This link is not suspect any more.</p>
+          }
+          else
+          {
+            <p>
+              <a href="@Address.To(item)"><code>@item.Number</code> @item.Title</a> was last checked against version @shown.ReviewedVersion of
+              <a href="@Address.To(target)"><code>@target.Number</code> @target.Title</a>, which is now at version @shown.To.Version.
+            </p>
+            @if (MessageAbout(target) is { } message)
+            {
+              <div class="problem" role="alert">
+                <p>@message</p>
+              </div>
+            }
+            <Loaded T="Comparison" @key="(target.Id, target.Revision, shown.ReviewedVersion, shown.To.Version)" Context="comparison"
+                    Source="ct => Reader.CompareAsync(Address.Key, target, Content.TypeOf(target), shown.ReviewedVersion, shown.To.Version, ct)">
+              @if (IsBeingChanged(target))
+              {
+                <p class="decision">
+                  @target.Number has to leave the status @target.Status before this link can be confirmed. Until then, it can still change.
+                  <a href="@Address.To(target)">Show @target.Number in the details</a>
+                </p>
+              }
+              else
+              {
+                <div class="decision">
+                  <button type="button" class="main" @onclick="e => ConfirmAsync(shown, e)" disabled="@(_sent is not null)">@(_isConfirmed ? "Confirmed" : "Still valid")</button>
+                  <p>Does @item.Number still fit? If not, edit it in the details. That alone does not confirm the link.</p>
+                </div>
+              }
+              <ChangedFields Comparison="comparison" />
+            </Loaded>
+          }
+        }
+        else if (Address.Link is not null)
+        {
+          <p>The link in the address is not in this project any more.</p>
+        }
+      </div>
+    </div>
+  }
+</div>
+
+@code {
+  private ReviewList _list = new([], null);
+  private ElementReference _title;
+  private bool _hasToFocus;
+
+  // The link that is being confirmed, as it was shown. It stays like this until the next one is shown.
+  private Link? _sent;
+  private bool _isConfirmed;
+  private ApiError? _error;
+
+  [Parameter, EditorRequired]
+  public ProjectContent Content { get; set; } = null!;
+
+  [Parameter, EditorRequired]
+  public ProjectAddress Address { get; set; } = null!;
+
+  /// <summary>What was found. Null when nobody searches.</summary>
+  [Parameter, EditorRequired]
+  public IReadOnlyList<Item>? Found { get; set; }
+
+  /// <summary>A link was confirmed or is different from what is shown, so the project has to be read again.</summary>
+  [Parameter, EditorRequired]
+  public EventCallback OnChanged { get; set; }
+
+  private Link? Shown => _sent?.Id == _list.Open?.Id ? _sent ?? _list.Open : _list.Open;
+
+  protected override void OnParametersSet()
+  {
+    var before = _list.Open?.Id;
+    _list = ReviewList.Of(Content, Address, Found);
+    if (before == _list.Open?.Id)
+    {
+      return;
+    }
+
+    _error = null;
+    if (_isConfirmed)
+    {
+      // The button that had the focus is about another link now. Who presses Enter once more should not confirm that one too.
+      (_sent, _isConfirmed, _hasToFocus) = (null, false, true);
+    }
+  }
+
+  protected override async Task OnAfterRenderAsync(bool firstRender)
+  {
+    if (_hasToFocus)
+    {
+      _hasToFocus = false;
+      await _title.FocusAsync();
+    }
+  }
+
+  private bool IsBeingChanged(Item target) => target.Status == Content.TypeOf(target).InitialStatus;
+
+  private string? MessageAbout(Item target) => _error switch
+  {
+    null => null,
+    { IsChangedElsewhere: true } => $"{target.Number} was changed in the meantime, so the link was not confirmed. This is what is different now.",
+
+    // The page says so itself, now that the project was read again.
+    { IsTargetNotReady: true } when IsBeingChanged(target) => null,
+    var error => error.Message,
+  };
+
+  // It is not cancelled when the user goes on to something else: what they have decided should be stored.
+  private async Task ConfirmAsync(Link link, MouseEventArgs e)
+  {
+    // The second click of a double click would be for the next link, which nobody has looked at yet.
+    if (_sent is not null || e.Detail > 1)
+    {
+      return;
+    }
+
+    var before = _list;
+    (_sent, _error) = (link, null);
+    try
+    {
+      var error = (await Links.ReviewAsync(Address.Key, link.Id, link.To.Version, CancellationToken.None)).Error;
+      _isConfirmed = error is null && _list.Open?.Id == link.Id;
+
+      // Also when it was refused: then the page does not show what is stored.
+      if (error?.Kind is null or ApiErrorKind.Refused or ApiErrorKind.NotFound)
+      {
+        await OnChanged.InvokeAsync();
+      }
+
+      if (_list.Open?.Id == link.Id)
+      {
+        _error = error;
+      }
+    }
+    finally
+    {
+      _sent = _isConfirmed ? _sent : null;
+    }
+
+    if (_isConfirmed)
+    {
+      var next = before.After(link, _list);
+      Navigation.NavigateTo((next is null ? Address with { Link = null } : Address.ToReviewOf(next)).ToString(), replace: true);
+    }
+  }
+}

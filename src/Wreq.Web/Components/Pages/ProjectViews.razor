@@ -7,6 +7,13 @@
       <a href="@(Address with { View = ProjectView.Map })" aria-current="@(Address.View == ProjectView.Map ? "page" : null)">Map</a>
       <a href="@(Address with { View = ProjectView.Items })" aria-current="@(Address.View == ProjectView.Items ? "page" : null)">Items</a>
       <a href="@(Address with { View = ProjectView.Graph })" aria-current="@(Address.View == ProjectView.Graph ? "page" : null)">3D</a>
+      <a href="@ReviewAddress" aria-current="@(Address.View == ProjectView.Review ? "page" : null)">
+        Review
+        @if (Content.SuspectLinks.Count is > 0 and var suspect)
+        {
+          <span class="suspect">@suspect<span class="only-read"> suspect</span></span>
+        }
+      </a>
     </nav>
     <SectionOutlet SectionName="tools" />
     <button type="button" class="new" @onclick="AddItem" disabled="@(_draft is not null)">New item</button>
@@ -33,6 +40,9 @@
         break;
       case ProjectView.History:
         <HistoryView Content="Content" Item="Selected" Address="Address" Back="Address with { View = _beforeHistory }" />
+        break;
+      case ProjectView.Review:
+        <ReviewView Content="Content" Address="Address" Found="_found" OnChanged="OnChanged" />
         break;
     }
   }
@@ -75,6 +85,12 @@
   /// <summary>Something was changed, so the project has to be read again.</summary>
   [Parameter, EditorRequired]
   public EventCallback OnChanged { get; set; }
+
+  // The item of a link is opened with it, unless that would close a form.
+  private ProjectAddress ReviewAddress =>
+    Address.View == ProjectView.Review ? Address
+    : _draft is null && ReviewList.Of(Content, Address with { Link = null }, _found).Open is { } link ? Address.ToReviewOf(link)
+    : Address with { View = ProjectView.Review, Link = null };
 
   private Item? Selected => Address.ItemId is { } id ? Content.Find(id) : null;
 

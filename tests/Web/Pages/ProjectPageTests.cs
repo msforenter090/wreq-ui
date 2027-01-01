@@ -123,13 +123,13 @@ public sealed class ProjectPageTests : PageTest
     {
         var page = Open(item: SmallProject.IdOf("REQ-1").ToString());
         Assert.Equal(["Verifies this", "Derived from this"], Texts(page, ".details h3"));
-        Assert.Equal(["AC-1 Title of AC-1 suspect: reviewed at version 1, now 2", "AC-2 Title of AC-2", "REQ-2 Title of REQ-2"], Texts(page, ".details li"));
+        Assert.Equal(["AC-1 Title of AC-1 suspect: reviewed at version 1, now 2 Review", "AC-2 Title of AC-2", "REQ-2 Title of REQ-2"], Texts(page, ".details li"));
 
         Follow(page, "AC-1 Title of AC-1");
         Assert.Equal("Title of AC-1", page.Find(".details h2").TextContent);
         Assert.Equal("Title of AC-1", page.Find("[aria-pressed=true] .title").TextContent);
         Assert.Equal(["Verifies"], Texts(page, ".details h3"));
-        Assert.Equal(["REQ-1 Title of REQ-1 suspect: reviewed at version 1, now 2"], Texts(page, ".details li"));
+        Assert.Equal(["REQ-1 Title of REQ-1 suspect: reviewed at version 1, now 2 Review"], Texts(page, ".details li"));
 
         Follow(page, "REQ-1 Title of REQ-1");
         Assert.Equal("Title of REQ-1", page.Find(".details h2").TextContent);

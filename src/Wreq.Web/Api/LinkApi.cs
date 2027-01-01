@@ -17,6 +17,10 @@ public interface ILinkApi
     Task<ApiResult> CreateAsync(string project, string type, Guid from, Guid to, CancellationToken ct);
 
     Task<ApiResult> RemoveAsync(string project, Guid link, CancellationToken ct);
+
+    /// <summary>Says that a link still fits.</summary>
+    /// <param name="version">The version of the target that the user has seen. When there is a newer one, nothing is stored.</param>
+    Task<ApiResult> ReviewAsync(string project, Guid link, int version, CancellationToken ct);
 }
 
 public sealed class LinkApi(ApiConnection api) : ILinkApi
@@ -29,4 +33,7 @@ public sealed class LinkApi(ApiConnection api) : ILinkApi
 
     public Task<ApiResult> RemoveAsync(string project, Guid link, CancellationToken ct) =>
         api.DeleteAsync($"{ProjectApi.PathOf(project)}/links/{link}", ct);
+
+    public Task<ApiResult> ReviewAsync(string project, Guid link, int version, CancellationToken ct) =>
+        api.PutAsync($"{ProjectApi.PathOf(project)}/links/{link}/review", new { version }, ct);
 }

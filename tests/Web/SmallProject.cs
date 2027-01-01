@@ -79,6 +79,22 @@ public sealed class SmallProject
         return this;
     }
 
+    public Link LinkOf(string from, string to) => _links.Single(link => (link.From.Id, link.To.Id) == (IdOf(from), IdOf(to)));
+
+    /// <summary>Puts another link in the place of one, or none.</summary>
+    public SmallProject ChangeLink(string from, string to, Func<Link, Link?> change)
+    {
+        var index = _links.IndexOf(LinkOf(from, to));
+        var changed = change(_links[index]);
+        _links.RemoveAt(index);
+        if (changed is not null)
+        {
+            _links.Insert(index, changed);
+        }
+
+        return this;
+    }
+
     public ProjectContent Read() => new(new Project("SHOP", "Web shop", new WorkflowRef("wreq", 1)), _workflow, _items, _links);
 
     public ProjectMap Map() => new(Read());
