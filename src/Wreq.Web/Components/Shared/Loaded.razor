@@ -27,6 +27,7 @@ else if (_error is null)
   private T? _value;
   private bool _hasValue;
   private bool _isBusy;
+  private int _asked;
 
   [Parameter, EditorRequired]
   public Func<CancellationToken, Task<ApiResult<T>>> Source { get; set; } = null!;
@@ -37,10 +38,17 @@ else if (_error is null)
   /// <summary>Reads it again, for example after a change. What was read before stays until then, also when it fails.</summary>
   public async Task ReloadAsync()
   {
+    var asked = ++_asked;
     _isBusy = true;
     try
     {
       var result = await Source(_gone.Token);
+      if (asked != _asked)
+      {
+        // Somebody has asked again in the meantime, and this answer could come after the newer one.
+        return;
+      }
+
       _error = result.Error;
       if (result.IsSuccess)
       {
@@ -54,7 +62,7 @@ else if (_error is null)
     }
     finally
     {
-      _isBusy = false;
+      _isBusy = _isBusy && asked != _asked;
     }
 
 #pragma warning disable BL0012 // Another component can have called this, and then nothing else draws the new value.

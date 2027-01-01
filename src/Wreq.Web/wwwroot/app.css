@@ -13,6 +13,7 @@
   --on-danger: light-dark(#ffffff, #2b1210);
   --problem: light-dark(#fbeae8, #3a2423);
   --done: light-dark(#e6f2e8, #20322a);
+  --added: light-dark(#1c6634, #8fd6a4);
   --hover: light-dark(#ebebe7, #2b2f33);
   --shade: light-dark(#1d1f2166, #000000a6);
 
@@ -140,6 +141,9 @@ dl { display: grid; grid-template-columns: max-content 1fr; gap: .3rem 1.5rem; }
 dt { color: var(--muted); }
 dd { margin: 0; overflow-wrap: anywhere; }
 
+.values .wide { grid-column: 1 / -1; }
+.values dt.wide { margin-top: .6rem; }
+
 .narrow { max-width: 24rem; }
 .field { margin-bottom: 1rem; }
 .field label, .label-words { display: block; margin-bottom: .2rem; font-weight: 600; }
@@ -264,8 +268,6 @@ main:has(> .project) { flex: 1; width: 100%; max-width: none; min-height: 0; pad
 .details > .hint { margin-bottom: .75rem; font-size: .85rem; }
 .details dl { align-items: baseline; margin: 1.25rem 0 0; }
 .details dt { font-size: .9rem; }
-.details .wide { grid-column: 1 / -1; }
-.details dt.wide { margin-top: .6rem; }
 .where { display: flex; align-items: start; gap: .5rem; min-height: 2.1rem; color: var(--muted); font-size: .9rem; }
 .where button { flex: none; margin-left: auto; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
@@ -365,10 +367,39 @@ textarea[hidden] { display: none; }
   .contents { position: static; max-width: 43rem; max-height: none; margin: 0 auto 1.5rem; padding-bottom: 1rem; border-bottom: 1px solid var(--line); }
 }
 
+/* The history of an item: its versions on the left, and what is different between two of them. */
+.history { container-type: inline-size; padding: 1.5rem 2rem 4rem; overflow: auto; background: var(--surface); }
+.history h2:focus { outline: none; }
+.sides { display: grid; grid-template-columns: 15rem minmax(0, 1fr); align-items: start; gap: 2rem; }
+.sides > div { max-width: 46rem; overflow-wrap: anywhere; }
+.sides h3 { margin: 0 0 .5rem; font-size: 1.1rem; }
+.versions { position: sticky; top: 0; max-height: calc(100dvh - 9rem); overflow: auto; font-size: .9rem; }
+.versions ol { margin: 0; padding: 0; list-style: none; }
+.versions li { padding: .6rem .75rem; border-left: 3px solid var(--line); }
+.versions li:has([aria-current]) { border-color: var(--accent); background: var(--hover); }
+.versions p { margin: 0 0 .25rem; }
+.versions p .hint { display: block; }
+.versions a { margin-right: .75rem; }
+.versions [aria-current] { color: var(--text); font-weight: 600; text-decoration: none; }
+.changed h3 { margin: 1.5rem 0 .4rem; }
+.changed > .hint { margin-top: 1.5rem; }
+
+/* Both versions of a text as one. Every line break counts, because it can be what has changed. */
+.both { border: 1px solid var(--line); border-radius: .35rem; background: var(--page); font: .92rem/1.5 ui-monospace, monospace; }
+.both div { padding: .45rem .7rem; white-space: pre-wrap; }
+.both summary { padding: .2rem .7rem; background: var(--hover); color: var(--muted); font: .85rem/1.5 system-ui, sans-serif; cursor: pointer; }
+.both del { background: var(--problem); color: var(--danger); }
+.both ins { background: var(--done); color: var(--added); }
+
+@container (max-width: 42rem) {
+  .sides { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+  .versions { position: static; max-height: 16rem; }
+}
+
 @media (max-width: 900px) {
   body:has(.project) { height: auto; }
   .project { display: block; }
-  .map, .list, .reading, .graph { height: 70dvh; }
+  .map, .list, .reading, .history, .graph { height: 70dvh; }
   .list { grid-template: minmax(0, 11rem) minmax(0, 1fr) / minmax(0, 1fr); }
   .paths { border-right: 0; border-bottom: 1px solid var(--line); }
   .details, .item-form { width: auto; border-left: 0; border-top: 1px solid var(--line); }
@@ -380,7 +411,7 @@ textarea[hidden] { display: none; }
   .wide .sheet { grid-template-columns: minmax(0, 1fr); }
   .search { flex: 1 1 100%; padding-bottom: .5rem; }
   .search input { flex: 1; }
-  .reading { padding-inline: 1rem; }
+  .reading, .history { padding-inline: 1rem; }
   .listed { padding-inline: 1rem; }
 }
 

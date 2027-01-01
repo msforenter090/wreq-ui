@@ -7,7 +7,7 @@
     {
       <span>@Words.Of(Item.Type) <code>@Item.Number</code> in @Item.Path</span>
     }
-    @if (!IsReading)
+    @if (!Address.IsAboutOneItem)
     {
       <button type="button" class="quiet square" aria-label="Close the details" @onclick="Close">✕</button>
     }
@@ -19,7 +19,13 @@
   else
   {
     <h2>@Item.Title</h2>
-    <p class="hint">Version @Item.Version, changed <Time Utc="Item.UpdatedAtUtc" /></p>
+    <p class="hint">
+      Version @Item.Version, changed <Time Utc="Item.UpdatedAtUtc" />
+      @if (Address.View != ProjectView.History)
+      {
+        <a href="@(Address with { View = ProjectView.History })">History</a>
+      }
+    </p>
     <div class="actions">
       <StatusChoice @key="Item.Id" Content="Content" Item="Item" OnChanged="OnChanged" />
       <button type="button" @onclick="OnEdit">Edit</button>
@@ -28,20 +34,7 @@
         <a class="button" href="@(Address with { View = ProjectView.Read })">Read</a>
       }
     </div>
-    <dl>
-      @foreach (var (field, text) in Fields(Item))
-      {
-        <dt @key="field.Name" class="@(field.IsMarkdown ? "wide" : null)">@Words.Of(field.Name)</dt>
-        @if (field.IsMarkdown)
-        {
-          <dd class="wide text"><Formatted Text="@text" /></dd>
-        }
-        else
-        {
-          <dd>@text</dd>
-        }
-      }
-    </dl>
+    <ItemFields Type="Content.TypeOf(Item)" Values="Item.Fields" WithTexts="!IsReading" />
     @foreach (var (words, links) in Links(Item))
     {
       <h3>@words</h3>
@@ -113,13 +106,6 @@
   private bool IsReading => Address.View == ProjectView.Read;
 
   private void Close() => Navigation.NavigateTo((Address with { Item = null }).ToString());
-
-  private IEnumerable<(Field Field, string Text)> Fields(Item item) =>
-    from field in Content.TypeOf(item).Fields
-    where field.Name != Item.TitleField && !(IsReading && field.IsMarkdown)
-    let text = item.TextOf(field.Name)
-    where text is not null
-    select (field, text);
 
   private IEnumerable<(string Words, IEnumerable<(Item Other, Link Link)> Links)> Links(Item item) =>
     from relation in Relation.Of(Content.Workflow, item.Type)

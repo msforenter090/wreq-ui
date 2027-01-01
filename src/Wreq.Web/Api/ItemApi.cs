@@ -24,7 +24,14 @@ public sealed record Item(
     public string Title => Fields[TitleField].GetString()!;
 
     /// <summary>The value of a field as a text. Null when it has none.</summary>
-    public string? TextOf(string field) => Fields.TryGetValue(field, out var value) ? value.ToString() : null;
+    public string? TextOf(string field) => Fields.TextOf(field);
+}
+
+public static class FieldValues
+{
+    /// <summary>The value of a field as a text. Null when it has none.</summary>
+    public static string? TextOf(this IReadOnlyDictionary<string, JsonElement> fields, string field) =>
+        fields.TryGetValue(field, out var value) ? value.ToString() : null;
 }
 
 public interface IItemApi

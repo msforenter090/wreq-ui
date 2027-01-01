@@ -40,6 +40,35 @@ public sealed class ItemFormTests : PageTest
         Assert.True(page.FindAll("button").Single(button => button.TextContent == "New item").HasAttribute("disabled"));
     }
 
+    // AC-39: this workflow has nothing in common with that of wreq.
+    [Fact]
+    public async Task The_form_works_for_any_workflow()
+    {
+        var workflow = new Workflow(
+            [
+                SmallProject.Type("risk", "RSK", new("severity", "enum", Required: true, ["low", "high"], null, null), new("costInEUR", "integer", Required: false, [], 1, 9)),
+                SmallProject.Type("safetyMeasure", "MSR", SmallProject.Markdown("howItHelps")),
+            ],
+            [new("reduces", "safetyMeasure", "risk", SuspectOnChange: true, Required: true)]);
+        Creating(Invalid(new() { ["fields.howItHelps"] = ["Say more."] }));
+        var page = OpenProject(new SmallProject(workflow).With("~/fire", "RSK-1").Set("RSK-1", "severity", "high"), $"/projects/SHOP?item={SmallProject.IdOf("RSK-1")}");
+
+        Click(page, "Edit");
+        Assert.Equal(["Path", "Title", "Severity", "Cost in EUR"], Texts(page, ".item-form label"));
+        Assert.Equal(["low", "high"], Options(page, "Severity"));
+        Assert.Equal("1 to 9", NoteAt(page, "Cost in EUR").Trim());
+
+        Click(page, "Cancel");
+        Click(page, "Add safety measure");
+        Assert.Equal(["Type", "Path", "Title", "How it helps"], Texts(page, ".item-form label"));
+        Type(page, "Title", "Alarm");
+        await SaveAsync(page);
+
+        await Items.Received(1).CreateAsync("SHOP", "safetyMeasure", "~/fire", Arg.Any<IReadOnlyDictionary<string, object>>(), _sentLinks!, Arg.Any<CancellationToken>());
+        Assert.Equal([SmallProject.IdOf("RSK-1")], Assert.Single(_sentLinks!, links => links.Key == "reduces").Value);
+        Assert.Contains("Say more.", NoteAt(page, "How it helps"));
+    }
+
     // AC-26
     [Theory]
     [InlineData("?path=~/a&type=acceptanceCriterion", "~/a", "acceptanceCriterion")]

@@ -7,6 +7,7 @@ using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
 using Wreq.Web.Api;
 using Wreq.Web.Auth;
+using Wreq.Web.History;
 using Wreq.Web.Projects;
 
 namespace Wreq.Web.Tests.Pages;
@@ -23,6 +24,8 @@ public abstract class PageTest : BunitContext
     protected IItemApi Items { get; } = Substitute.For<IItemApi>();
 
     protected ILinkApi Links { get; } = Substitute.For<ILinkApi>();
+
+    protected IHistoryApi Histories { get; } = Substitute.For<IHistoryApi>();
 
     protected IAccountApi Account { get; } = Substitute.For<IAccountApi>();
 
@@ -43,6 +46,7 @@ public abstract class PageTest : BunitContext
         Services.AddSingleton(Reader);
         Services.AddSingleton(Items);
         Services.AddSingleton(Links);
+        Services.AddSingleton<IHistoryReader>(new HistoryReader(Histories));
         Services.AddSingleton(Account);
         Services.AddSingleton(SignIns);
         Services.AddSingleton(Session);

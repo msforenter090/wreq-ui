@@ -1,0 +1,37 @@
+@using System.Text.Json
+
+@* The fields of an item that have a value, in the order of the workflow. *@
+<dl class="values">
+  @foreach (var (field, text) in Shown())
+  {
+    <dt @key="field.Name" class="@(field.IsMarkdown ? "wide" : null)">@Words.Of(field.Name)</dt>
+    @if (field.IsMarkdown)
+    {
+      <dd class="wide text"><Formatted Text="@text" /></dd>
+    }
+    else
+    {
+      <dd>@text</dd>
+    }
+  }
+</dl>
+
+@code {
+  [Parameter, EditorRequired]
+  public ItemType Type { get; set; } = null!;
+
+  [Parameter, EditorRequired]
+  public IReadOnlyDictionary<string, JsonElement> Values { get; set; } = null!;
+
+  /// <summary>Whether the formatted texts are shown too.</summary>
+  [Parameter]
+  public bool WithTexts { get; set; } = true;
+
+  // The title is the heading above them.
+  private IEnumerable<(Field Field, string Text)> Shown() =>
+    from field in Type.Fields
+    where field.Name != Item.TitleField && (WithTexts || !field.IsMarkdown)
+    let text = Values.TextOf(field.Name)
+    where text is not null
+    select (field, text);
+}

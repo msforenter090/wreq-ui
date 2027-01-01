@@ -1,0 +1,61 @@
+@* What is different between two versions of an item (REQ-36). *@
+<div class="changed" @key="(Comparison.From, Comparison.To)">
+  @foreach (var change in Comparison.Changed)
+  {
+    <h3 @key="change.Field">@Words.Of(change.Field)</h3>
+    @if (change.Text is null)
+    {
+      <p>@(change.Before ?? None) → @(change.After ?? None)</p>
+    }
+    else
+    {
+      <div class="both">
+        @foreach (var block in change.Text)
+        {
+          @if (block.Folded > 0)
+          {
+            <details><summary>@block.Folded unchanged lines</summary><div>@Lines(block)</div></details>
+          }
+          else
+          {
+            <div>@Lines(block)</div>
+          }
+        }
+      </div>
+    }
+  }
+  @if (Comparison.Changed.Count == 0)
+  {
+    <p>Nothing is different between these two versions.</p>
+  }
+  else if (Comparison.Same.Count > 0)
+  {
+    <p class="hint">Unchanged: @string.Join(", ", Comparison.Same.Select(Words.Of))</p>
+  }
+</div>
+
+@code {
+  private const string None = "None";
+
+  [Parameter, EditorRequired]
+  public Comparison Comparison { get; set; } = null!;
+
+  private static RenderFragment Lines(TextBlock block) => @<text>@foreach (var piece in block.Pieces)
+  {
+    @if (piece.Kind == PieceKind.Removed)
+    {
+      <del>@Visible(piece.Text)</del>
+    }
+    else if (piece.Kind == PieceKind.Added)
+    {
+      <ins>@Visible(piece.Text)</ins>
+    }
+    else
+    {
+      @piece.Text
+    }
+  }</text>;
+
+  // Otherwise nobody would see what has changed there.
+  private static string Visible(string text) => string.IsNullOrWhiteSpace(text) ? text.Replace("\n", "↵\n", StringComparison.Ordinal) : text;
+}

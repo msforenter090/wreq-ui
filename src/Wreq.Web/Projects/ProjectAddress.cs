@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.AspNetCore.WebUtilities;
 
 namespace Wreq.Web.Projects;
@@ -12,6 +13,9 @@ public enum ProjectView
 
     /// <summary>One item in full width. It is opened from another view, and leads back to that one.</summary>
     Read,
+
+    /// <summary>The versions of one item. It leads back to the view before too.</summary>
+    History,
 }
 
 /// <summary>
@@ -39,6 +43,18 @@ public sealed record ProjectAddress(string Key)
 
     public Guid? ItemId => Guid.TryParse(Item, out var id) ? id : null;
 
+    /// <summary>In the history: the version that another one is compared with. Without it, the one before.</summary>
+    public int? FromVersion { get; init; }
+
+    /// <summary>In the history: the version that is compared. Without it, the newest one.</summary>
+    public int? ToVersion { get; init; }
+
+    /// <summary>In the history: the version that is read in full, instead of comparing two.</summary>
+    public int? Version { get; init; }
+
+    /// <summary>The view is about the selected item only, and was opened from another one.</summary>
+    public bool IsAboutOneItem => View is ProjectView.Read or ProjectView.History;
+
     /// <summary>Reads the part of the address that names the view. Null when there is no such view.</summary>
     public static ProjectView? ReadView(string? part) => part?.ToLowerInvariant() switch
     {
@@ -46,10 +62,18 @@ public sealed record ProjectAddress(string Key)
         "items" => ProjectView.Items,
         "3d" => ProjectView.Graph,
         "read" => ProjectView.Read,
+        "history" => ProjectView.History,
         _ => null,
     };
 
-    public ProjectAddress To(Api.Item item) => this with { Item = item.Id.ToString() };
+    /// <summary>Reads the number of a version. Null when it is none.</summary>
+    public static int? ReadVersion(string? text) =>
+        int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var version) && version > 0 ? version : null;
+
+    public ProjectAddress To(Api.Item item) => To(item.Id);
+
+    /// <summary>The same view with another item, which has versions of its own.</summary>
+    public ProjectAddress To(Guid item) => this with { Item = item.ToString(), FromVersion = null, ToVersion = null, Version = null };
 
     /// <summary>Whether an address leads to this project too, and selects the same item or also none.</summary>
     public bool HasSameItem(Uri address)
@@ -67,15 +91,20 @@ public sealed record ProjectAddress(string Key)
             ProjectView.Items => "/items",
             ProjectView.Graph => "/3d",
             ProjectView.Read => "/read",
+            ProjectView.History => "/history",
             var other => throw new InvalidOperationException($"Unknown view: {other}"),
         };
-        var query = string.Join(
-            '&',
-            from part in new[] { ("path", Path), ("type", Type), ("unlinked", Unlinked ? "true" : null), ("q", Search), ("item", Item) }
-            where !string.IsNullOrEmpty(part.Item2)
-            select $"{part.Item1}={Escape(part.Item2)}");
+        (string Name, string? Value)[] parts =
+        [
+            ("path", Path), ("type", Type), ("unlinked", Unlinked ? "true" : null), ("q", Search), ("item", Item),
+            ("from", VersionText(FromVersion)), ("to", VersionText(ToVersion)), ("version", VersionText(Version)),
+        ];
+        var query = string.Join('&', from part in parts where !string.IsNullOrEmpty(part.Value) select $"{part.Name}={Escape(part.Value)}");
         return $"/projects/{Uri.EscapeDataString(Key)}{view}{(query.Length > 0 ? "?" : null)}{query}";
     }
+
+    // No other view has versions.
+    private string? VersionText(int? version) => View == ProjectView.History ? version?.ToString(CultureInfo.InvariantCulture) : null;
 
     // A path is easier to read with its slashes, and they mean nothing in this part of an address.
     private static string Escape(string value) => Uri.EscapeDataString(value).Replace("%2F", "/", StringComparison.Ordinal);

@@ -2,7 +2,7 @@
 
 The web UI of [wreq](https://github.com/msforenter090/wreq), which keeps the requirements of software projects under control. It is a program of its own and uses only the API of wreq.
 
-**State:** being built. Signing in, the account with the tokens for AI agents, and the list of projects work. The items of a project can be seen as a map, a list or a tree in 3D, searched and read. Items can be created and edited, linked with each other, and get another status. Reviewing suspect links and the history of an item follow. Items cannot be removed yet. What the UI has to do is in the repository of wreq, in [`examples/wreq-ui`](https://github.com/msforenter090/wreq/tree/main-v2/examples/wreq-ui).
+**State:** being built. Signing in, the account with the tokens for AI agents, and the list of projects work. The items of a project can be seen as a map, a list or a tree in 3D, searched and read. Items can be created and edited, linked with each other, and get another status. All versions of an item can be read and compared. Reviewing suspect links follows. Items cannot be removed yet. What the UI has to do is in the repository of wreq, in [`examples/wreq-ui`](https://github.com/msforenter090/wreq/tree/main-v2/examples/wreq-ui).
 
 ## This branch
 
@@ -39,6 +39,7 @@ The UI is then at http://localhost:5090. Sign in with the email address and the 
 | `/projects/{key}/items` | The same items as a list, limited to a path, a type, or those that nothing links to yet |
 | `/projects/{key}/3d` | The whole project as a tree in space. Drag to turn it, use the wheel to zoom, and click a dot for its details |
 | `/projects/{key}/read?item={id}` | The texts of one item in full width, with a table of contents. **Read** in the details leads there |
+| `/projects/{key}/history?item={id}` | The versions of one item, with who made and approved them, and what is different between two of them. **History** in the details leads there |
 | `/account` | Your account: tokens for AI agents, and the password. The menu at your name leads there |
 
 The search box is in every view, and what is shown is in the address. So an address can be a bookmark, or be sent to somebody.

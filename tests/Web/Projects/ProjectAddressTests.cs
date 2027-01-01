@@ -27,8 +27,31 @@ public sealed class ProjectAddressTests
     [InlineData(null, ProjectView.Map)]
     [InlineData("items", ProjectView.Items)]
     [InlineData("Read", ProjectView.Read)]
+    [InlineData("history", ProjectView.History)]
     [InlineData("map", null)]
     public void The_view_is_read_from_the_address(string? part, ProjectView? view) => Assert.Equal(view, ProjectAddress.ReadView(part));
+
+    // AC-51, AC-57
+    [Fact]
+    public void Versions_are_only_in_the_address_of_the_history()
+    {
+        var address = new ProjectAddress("SHOP") { View = ProjectView.History, Item = "x", FromVersion = 1, ToVersion = 3 };
+
+        Assert.Equal("/projects/SHOP/history?item=x&from=1&to=3", address.ToString());
+        Assert.Equal("/projects/SHOP/history?item=x&version=2", (address with { FromVersion = null, ToVersion = null, Version = 2 }).ToString());
+        Assert.Equal("/projects/SHOP/items?item=x", (address with { View = ProjectView.Items, Version = 2 }).ToString());
+        Assert.Equal($"/projects/SHOP/history?item={Guid.Empty}", (address with { Version = 2 }).To(Guid.Empty).ToString());
+    }
+
+    [Theory]
+    [InlineData("12", 12)]
+    [InlineData("0", null)]
+    [InlineData("-1", null)]
+    [InlineData("1.5", null)]
+    [InlineData("99999999999", null)]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    public void A_version_is_a_number_from_1_on(string? text, int? version) => Assert.Equal(version, ProjectAddress.ReadVersion(text));
 
     // REQ-23
     [Theory]

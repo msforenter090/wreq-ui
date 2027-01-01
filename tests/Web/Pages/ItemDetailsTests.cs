@@ -21,7 +21,8 @@ public sealed class ItemDetailsTests : PageTest
         var page = Open();
 
         Assert.Equal("Requirement REQ-1 in ~/a", Text(page.Find(".where span")));
-        Assert.Equal("Version 2, changed 2027-01-01 09:30", Text(page.Find(".details .hint")));
+        Assert.Equal("Version 2, changed 2027-01-01 09:30 History", Text(page.Find(".details .hint")));
+        Assert.Equal($"/projects/SHOP/history?item={_req1}", page.Find(".details .hint a").GetAttribute("href"));
         Assert.Equal(["Kind", "Estimate", "Text", "Rationale"], Texts(page, "dt"));
         Assert.Equal(["functional", "3", "Some bold words Heading", "Because"], Texts(page, "dd"));
         Assert.Equal("bold", page.Find("dd strong").TextContent);

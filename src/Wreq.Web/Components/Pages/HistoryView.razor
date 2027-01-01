@@ -1,0 +1,133 @@
+@inject IHistoryReader Reader
+@inject NavigationManager Navigation
+
+@* The versions of an item, and two of them compared or one in full (REQ-36). The details beside it have the newest one. *@
+<SectionContent SectionName="tools">
+  <a class="button" href="@Back">Close</a>
+</SectionContent>
+<div class="history">
+  @if (Item is null)
+  {
+    <p>No item is selected.</p>
+  }
+  else
+  {
+    <PageTitle>History of @Item.Number – wreq</PageTitle>
+    <h2 @ref="_title" tabindex="-1">History of @Item.Number</h2>
+    <Loaded @ref="_loaded" T="ItemHistory" @key="Item.Id" Source="ReadAsync" Context="history">
+      <div class="sides">
+        <nav class="versions" aria-label="Versions">
+          <ol>
+            @foreach (var (version, changes) in history.Versions)
+            {
+              <li @key="version.Version">
+                <div><strong>Version @version.Version</strong> @version.Status</div>
+                <p class="hint">@version.CreatedBy.Name, <Time Utc="version.CreatedAtUtc" /></p>
+                @foreach (var change in changes)
+                {
+                  <p>@change.From → @change.To <span class="hint">@change.ChangedBy.Name, <Time Utc="change.ChangedAtUtc" /></span></p>
+                }
+                @if (version != history.Versions[^1].Version)
+                {
+                  <a href="@Comparing(version.Version - 1, version.Version)" aria-label="What changed in version @version.Version"
+                     aria-current="@(history.Comparison is { } shown && shown.From == version.Version - 1 && shown.To == version.Version ? "true" : null)">What changed</a>
+                }
+                <a href="@(Address.To(Item) with { Version = version.Version })" aria-label="Read version @version.Version"
+                   aria-current="@(history.Full?.Version == version.Version ? "true" : null)">Read</a>
+              </li>
+            }
+          </ol>
+        </nav>
+        <div>
+          @if (history.Comparison is { } comparison)
+          {
+            <div class="limits">
+              <label>
+                From
+                <select value="@comparison.From" @onchange="e => Go(Comparing(Number(e), comparison.To))">@Options(history)</select>
+              </label>
+              <label>
+                to
+                <select value="@comparison.To" @onchange="e => Go(Comparing(comparison.From, Number(e)))">@Options(history)</select>
+              </label>
+            </div>
+            <ChangedFields Comparison="comparison" />
+          }
+          else if (history.Full is { } full)
+          {
+            <h3>@full.Fields.TextOf(Item.TitleField) <span class="count">version @full.Version</span></h3>
+            <ItemFields Type="Content.TypeOf(Item)" Values="full.Fields" />
+          }
+          else
+          {
+            <p>@(history.Unknown is { } unknown ? $"{Item.Number} has no version {unknown}." : "This is the first version, so there is nothing to compare it with yet.")</p>
+          }
+        </div>
+      </div>
+    </Loaded>
+  }
+</div>
+
+@code {
+  private Loaded<ItemHistory>? _loaded;
+  private (Guid? Item, int? Revision, int? From, int? To, int? Version) _read;
+  private bool _isNew;
+  private ElementReference _title;
+
+  [Parameter, EditorRequired]
+  public ProjectContent Content { get; set; } = null!;
+
+  /// <summary>Null when the address names no item of this project.</summary>
+  [Parameter, EditorRequired]
+  public Item? Item { get; set; }
+
+  /// <summary>Says which versions are shown.</summary>
+  [Parameter, EditorRequired]
+  public ProjectAddress Address { get; set; } = null!;
+
+  /// <summary>The view that the user came from.</summary>
+  [Parameter, EditorRequired]
+  public ProjectAddress Back { get; set; } = null!;
+
+  protected override async Task OnParametersSetAsync()
+  {
+    var wanted = (Item?.Id, Item?.Revision, Address.FromVersion, Address.ToVersion, Address.Version);
+    if (wanted == _read)
+    {
+      return;
+    }
+
+    var isSameItem = wanted.Id == _read.Item;
+    _isNew = !isSameItem;
+    _read = wanted;
+
+    // For another item there is another Loaded, which starts by itself.
+    if (isSameItem && _loaded is not null)
+    {
+      await _loaded.ReloadAsync();
+    }
+  }
+
+  protected override async Task OnAfterRenderAsync(bool firstRender)
+  {
+    if (_isNew && Item is not null)
+    {
+      // From here, the keys scroll the page.
+      _isNew = false;
+      await _title.FocusAsync();
+    }
+  }
+
+  private Task<ApiResult<ItemHistory>> ReadAsync(CancellationToken ct) => Reader.ReadAsync(Address, Item!, Content.TypeOf(Item!), ct);
+
+  private ProjectAddress Comparing(int? from, int? to) => Address with { FromVersion = from, ToVersion = to, Version = null };
+
+  private void Go(ProjectAddress address) => Navigation.NavigateTo(address.ToString());
+
+  private static int? Number(ChangeEventArgs e) => ProjectAddress.ReadVersion(e.Value as string);
+
+  private static RenderFragment Options(ItemHistory history) => @<text>@foreach (var (version, _) in history.Versions)
+  {
+    <option value="@version.Version">version @version.Version, @version.Status</option>
+  }</text>;
+}

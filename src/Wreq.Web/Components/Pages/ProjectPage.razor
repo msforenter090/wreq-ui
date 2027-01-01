@@ -11,7 +11,7 @@
   </SectionContent>
   <Loaded @ref="_loaded" T="ProjectContent" @key="Key" Source="ReadAsync">
     <ProjectViews Content="context" OnChanged="() => _loaded!.ReloadAsync()"
-                  Address="new(Key) { View = view, Path = Path, Type = Type, Unlinked = Unlinked == Yes, Search = Search, Item = Item }" />
+                  Address="AddressOf(view)" />
   </Loaded>
 }
 
@@ -43,6 +43,15 @@
   [SupplyParameterFromQuery]
   private string? Item { get; set; }
 
+  [SupplyParameterFromQuery(Name = "from")]
+  private string? FromVersion { get; set; }
+
+  [SupplyParameterFromQuery(Name = "to")]
+  private string? ToVersion { get; set; }
+
+  [SupplyParameterFromQuery]
+  private string? Version { get; set; }
+
   protected override void OnParametersSet()
   {
     if (ProjectAddress.ReadView(View) is null)
@@ -55,6 +64,19 @@
       (_nameOf, _name) = (Key, null);
     }
   }
+
+  private ProjectAddress AddressOf(ProjectView view) => new(Key)
+  {
+    View = view,
+    Path = Path,
+    Type = Type,
+    Unlinked = Unlinked == Yes,
+    Search = Search,
+    Item = Item,
+    FromVersion = ProjectAddress.ReadVersion(FromVersion),
+    ToVersion = ProjectAddress.ReadVersion(ToVersion),
+    Version = ProjectAddress.ReadVersion(Version),
+  };
 
   private async Task<ApiResult<ProjectContent>> ReadAsync(CancellationToken ct)
   {

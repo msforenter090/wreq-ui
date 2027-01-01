@@ -113,6 +113,7 @@ public sealed class ApiConnectionTests
         var other = Guid.Parse("0199a1b2-0000-7000-8000-000000000002");
         var items = new ItemApi(new ApiConnection(_api.Client(), _session));
         var links = new LinkApi(new ApiConnection(_api.Client(), _session));
+        var history = new HistoryApi(new ApiConnection(_api.Client(), _session));
         _api.Answer(HttpStatusCode.OK, """{ "items": [{ "key": "SHOP", "name": "Web shop", "workflow": { "name": "wreq", "version": 2 } }] }""")
             .Answer(HttpStatusCode.OK, Shop)
             .Answer(HttpStatusCode.NoContent)
@@ -131,6 +132,9 @@ public sealed class ApiConnectionTests
             .Answer(HttpStatusCode.OK, $$"""{ "id": "{{id}}" }""")
             .Answer(HttpStatusCode.Created, $$"""{ "id": "{{id}}", "type": "verifies", "from": { "id": "{{other}}", "version": 1 }, "to": { "id": "{{id}}", "version": 2 }, "suspect": false, "reviewedVersion": 2 }""")
             .Answer(HttpStatusCode.NoContent)
+            .Answer(HttpStatusCode.OK, $$"""{ "items": [{ "version": 1, "status": "approved", "open": false, "createdAtUtc": "2027-01-01T08:30:00Z", "createdBy": { "id": "{{other}}", "name": "Ana" } }] }""")
+            .Answer(HttpStatusCode.OK, $$"""{ "version": 1, "status": "approved", "open": false, "createdAtUtc": "2027-01-01T08:30:00Z", "createdBy": { "id": "{{other}}", "name": "Ana" }, "fields": { "title": "Pay", "estimate": 3 } }""")
+            .Answer(HttpStatusCode.OK, $$"""{ "items": [{ "version": 1, "from": "draft", "to": "approved", "changedAtUtc": "2027-01-01T09:30:00Z", "changedBy": { "id": "{{other}}", "name": "Ben" } }] }""")
             .Answer(HttpStatusCode.OK, $$"""{ "id": "{{id}}", "name": "Ana", "email": "ana@example.org" }""")
             .Answer(HttpStatusCode.NoContent)
             .Answer(HttpStatusCode.OK, $$"""{ "items": [{ "id": "{{id}}", "name": "Laptop", "createdAtUtc": "2027-01-01T00:00:00Z", "lastUsedAtUtc": null, "expiresAtUtc": "2027-04-01T00:00:00Z" }] }""")
@@ -164,6 +168,10 @@ public sealed class ApiConnectionTests
         Assert.True((await items.UpdateAsync("a b", id, 5, "~/b", new Dictionary<string, object> { ["title"] = "Pay", ["estimate"] = 4L, ["kind"] = "x" }, Ct)).IsSuccess);
         Assert.True((await links.CreateAsync("a b", "verifies", other, id, Ct)).IsSuccess);
         Assert.True((await links.RemoveAsync("a b", id, Ct)).IsSuccess);
+        Assert.Equal(new ItemVersion(1, "approved", new(2027, 1, 1, 8, 30, 0), new("Ana")), Assert.Single((await history.ListVersionsAsync("a b", id, Ct)).Value));
+        var version = (await history.GetVersionAsync("a b", id, 1, Ct)).Value;
+        Assert.Equal((1, "Pay", "3", null), (version.Version, version.Fields.TextOf("title"), version.Fields.TextOf("estimate"), version.Fields.TextOf("text")));
+        Assert.Equal(new StatusChange(1, "draft", "approved", new(2027, 1, 1, 9, 30, 0), new("Ben")), Assert.Single((await history.ListStatusChangesAsync("a b", id, Ct)).Value));
 
         Assert.Equal(new Account(id, "Ana", "ana@example.org"), (await account.GetAsync(Ct)).Value);
         Assert.True((await account.ChangePasswordAsync("a", "b", Ct)).IsSuccess);
@@ -187,6 +195,9 @@ public sealed class ApiConnectionTests
                 $$$"""PUT v1/projects/a%20b/items/{{{id}}} Bearer old-token {"revision":5,"path":"~/b","fields":{"title":"Pay","estimate":4,"kind":"x"}}""",
                 $$"""POST v1/projects/a%20b/links Bearer old-token {"type":"verifies","from":"{{other}}","to":"{{id}}"}""",
                 $"DELETE v1/projects/a%20b/links/{id} Bearer old-token",
+                $"GET v1/projects/a%20b/items/{id}/versions Bearer old-token",
+                $"GET v1/projects/a%20b/items/{id}/versions/1 Bearer old-token",
+                $"GET v1/projects/a%20b/items/{id}/status-changes Bearer old-token",
                 "GET v1/account Bearer old-token",
                 """PUT v1/account/password Bearer old-token {"currentPassword":"a","newPassword":"b"}""",
                 "GET v1/account/tokens Bearer old-token",
